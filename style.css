@@ -517,7 +517,8 @@ button:active,
 }
 
 .setup h1,
-.page-card h1 {
+.page-card h1,
+.settings-header h1 {
   font: 800 clamp(30px, 5vw, 44px)/1.05 var(--headline);
   margin-block: 8px 14px;
 }
@@ -527,9 +528,42 @@ button:active,
   margin-bottom: 18px;
 }
 
-.page-card {
+.page-card,
+.settings-page {
   margin-top: 8px;
-  max-width: 680px;
+  max-width: 720px;
+}
+
+.settings-summary {
+  font-size: 14px;
+  margin-bottom: 16px;
+  overflow-wrap: anywhere;
+}
+
+.settings-section {
+  padding-top: 20px;
+  margin-top: 20px;
+  border-top: 1px dashed var(--rule);
+}
+
+.settings-section > .hint {
+  margin-bottom: 14px;
+}
+
+.locked-currency {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  background: var(--desk);
+  border: 1px solid var(--rule);
+}
+
+.locked-currency strong {
+  font-size: 18px;
+  letter-spacing: 0.04em;
 }
 
 .alert {

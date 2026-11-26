@@ -10,6 +10,10 @@ export const digits = new Map([
   ['JPY', 0],
 ]);
 
+export const NUMBER_FORMATS = new Set(['us', 'eu']);
+export const DATE_FORMATS = new Set(['iso', 'dmy', 'mdy', 'short']);
+export const DEFAULT_SETTINGS = Object.freeze({ number_format: 'us', date_format: 'iso' });
+
 export const today = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
@@ -71,6 +75,11 @@ export function openLedger(dir) {
       currency TEXT NOT NULL,
       opening INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS settings (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      number_format TEXT NOT NULL DEFAULT 'us' CHECK (number_format IN ('us', 'eu')),
+      date_format TEXT NOT NULL DEFAULT 'iso' CHECK (date_format IN ('iso', 'dmy', 'mdy', 'short'))
+    );
     CREATE TABLE IF NOT EXISTS entries (
       id INTEGER PRIMARY KEY,
       day TEXT NOT NULL,
@@ -87,6 +96,18 @@ export function openLedger(dir) {
   }
 
   const getAccount = () => db.prepare('SELECT id, currency, opening FROM account WHERE id = 1').get();
+  const getSettings = () => {
+    const row = db.prepare('SELECT number_format, date_format FROM settings WHERE id = 1').get();
+    return row
+      ? { number_format: row.number_format, date_format: row.date_format }
+      : { ...DEFAULT_SETTINGS };
+  };
+
+  // Ensure default settings row exists whenever an account already exists
+  if (getAccount()) {
+    db.exec('INSERT OR IGNORE INTO settings (id) VALUES (1)');
+  }
+
   const getActiveRows = () =>
     db
       .prepare(
@@ -114,9 +135,67 @@ export function openLedger(dir) {
     close: () => db.close(),
     state() {
       const account = getAccount() ?? null;
+      const settings = account ? getSettings() : { ...DEFAULT_SETTINGS };
       const rows = account ? getActiveRows() : [];
       const { balance, monthIncome, monthExpense } = computeSummary(account, rows);
-      return { account, rows, balance, monthIncome, monthExpense };
+      return { account, settings, rows, balance, monthIncome, monthExpense };
+    },
+    saveSettings(form) {
+      const f = form instanceof URLSearchParams ? Object.fromEntries(form) : { ...form };
+      const account = getAccount();
+      if (!account) {
+        throw new InputError('Create your ledger before changing settings.');
+      }
+
+      if (f.action === 'preferences') {
+        const fields = {};
+        const number_format = String(f.number_format ?? '').trim();
+        const date_format = String(f.date_format ?? '').trim();
+        if (!NUMBER_FORMATS.has(number_format)) {
+          fields.number_format = 'Choose a valid number format.';
+        }
+        if (!DATE_FORMATS.has(date_format)) {
+          fields.date_format = 'Choose a valid date format.';
+        }
+        if (Object.keys(fields).length > 0) failFields(fields);
+
+        db.prepare(
+          `INSERT INTO settings (id, number_format, date_format) VALUES (1, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET number_format = excluded.number_format, date_format = excluded.date_format`,
+        ).run(number_format, date_format);
+
+        return {
+          action: 'preferences',
+          settings: { number_format, date_format },
+        };
+      }
+
+      if (f.action === 'opening') {
+        const fields = {};
+        const amountRes = parseMinor(f.amount, account.currency);
+        if (amountRes.error) {
+          fields.amount = amountRes.error;
+        }
+        if (Object.keys(fields).length > 0) failFields(fields);
+
+        const rows = getActiveRows();
+        const updatedAccount = { ...account, opening: amountRes.value };
+        const { balance } = computeSummary(updatedAccount, rows);
+        if (!Number.isSafeInteger(balance)) {
+          failFields({ amount: `Starting balance puts total balance out of range for ${account.currency}.` });
+        }
+
+        db.prepare('UPDATE account SET opening = ? WHERE id = 1').run(amountRes.value);
+        return {
+          action: 'opening',
+          currency: account.currency,
+          opening: amountRes.value,
+          balance,
+          settings: getSettings(),
+        };
+      }
+
+      throw new InputError('Refresh your settings and try again.');
     },
     save(form) {
       const f = form instanceof URLSearchParams ? Object.fromEntries(form) : { ...form };
@@ -141,15 +220,24 @@ export function openLedger(dir) {
         }
         if (Object.keys(fields).length > 0) failFields(fields);
 
-        db.prepare('INSERT INTO account (id, currency, opening) VALUES (1, ?, ?)').run(
-          currency,
-          amountRes.value,
-        );
+        db.exec('BEGIN IMMEDIATE');
+        try {
+          db.prepare('INSERT INTO account (id, currency, opening) VALUES (1, ?, ?)').run(
+            currency,
+            amountRes.value,
+          );
+          db.exec('INSERT OR IGNORE INTO settings (id) VALUES (1)');
+          db.exec('COMMIT');
+        } catch (err) {
+          db.exec('ROLLBACK');
+          throw err;
+        }
         return {
           action: 'setup',
           currency,
           opening: amountRes.value,
           balance: amountRes.value,
+          settings: getSettings(),
         };
       }
 
@@ -178,6 +266,7 @@ export function openLedger(dir) {
           kind: existing.amount > 0 ? 'income' : 'expense',
           currency: account.currency,
           balance,
+          settings: getSettings(),
         };
       }
 
@@ -203,6 +292,7 @@ export function openLedger(dir) {
           kind: deleted.amount > 0 ? 'income' : 'expense',
           currency: account.currency,
           balance,
+          settings: getSettings(),
         };
       }
 
@@ -267,6 +357,7 @@ export function openLedger(dir) {
         kind,
         currency: account.currency,
         balance,
+        settings: getSettings(),
       };
     },
   };
