@@ -811,6 +811,7 @@ export function openLedger(dir) {
           const entryId = Number(insertRes.lastInsertRowid);
 
           db.prepare('UPDATE recurring SET next_day = ? WHERE id = ?').run(nextDay, rule.id);
+          const settings = getSettings();
           db.exec('COMMIT');
 
           confirmed = {
@@ -821,7 +822,7 @@ export function openLedger(dir) {
             nextDay,
             currency: account.currency,
             balance: nextBalance,
-            settings: getSettings(),
+            settings,
           };
         } catch (err) {
           db.exec('ROLLBACK');
