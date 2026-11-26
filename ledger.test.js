@@ -908,6 +908,9 @@ test('Milestone 4: JSON backup, atomic restore (file upload + paste fallback), a
     const backupRes = await get('/backup.json');
     assert.equal(backupRes.status, 200);
     assert.equal(backupRes.headers.get('content-type'), 'application/json; charset=utf-8');
+    assert.equal(backupRes.headers.get('cache-control'), 'no-store');
+    assert.equal(backupRes.headers.get('x-content-type-options'), 'nosniff');
+    assert.match(backupRes.headers.get('content-security-policy'), /default-src 'none'/);
     assert.equal(
       backupRes.headers.get('content-disposition'),
       `attachment; filename="monee-backup-${d}.json"`,
@@ -949,6 +952,9 @@ test('Milestone 4: JSON backup, atomic restore (file upload + paste fallback), a
     const csvRes = await get('/export.csv');
     assert.equal(csvRes.status, 200);
     assert.equal(csvRes.headers.get('content-type'), 'text/csv; charset=utf-8');
+    assert.equal(csvRes.headers.get('cache-control'), 'no-store');
+    assert.equal(csvRes.headers.get('x-content-type-options'), 'nosniff');
+    assert.match(csvRes.headers.get('content-security-policy'), /default-src 'none'/);
     assert.equal(
       csvRes.headers.get('content-disposition'),
       `attachment; filename="monee-transactions-${d}.csv"`,
@@ -976,6 +982,37 @@ test('Milestone 4: JSON backup, atomic restore (file upload + paste fallback), a
       assert.deepEqual(current.entries, backupObj.entries);
       assert.deepEqual(current.recurring, backupObj.recurring);
     };
+
+    // Bad Origin on multipart restore returns 403
+    const badOriginMp = buildMultipart('----MoneeOriginBoundary', [
+      { name: 'action', value: 'restore' },
+      { name: 'backup', filename: 'b.json', value: backupText },
+    ]);
+    assert.equal(
+      (await postMultipart('/settings', '----MoneeOriginBoundary', badOriginMp, 'http://evil.example')).status,
+      403,
+    );
+
+    // Missing boundary parameter and malformed multipart bodies (including missing header separator across part boundary) return 400
+    const noBoundaryRes = await rawRequest({
+      port: srv.port,
+      method: 'POST',
+      path: '/settings',
+      headers: {
+        Host: `127.0.0.1:${srv.port}`,
+        Origin: srv.url,
+        'Content-Type': 'multipart/form-data',
+        'Content-Length': 4,
+      },
+      body: Buffer.from('test'),
+    });
+    assert.equal(noBoundaryRes.status, 400);
+
+    const malformedPartBody = Buffer.from(
+      '--B1\r\nContent-Disposition: form-data; name="action"\r\n--B1\r\nContent-Disposition: form-data; name="backup"; filename="a.json"\r\n\r\n{}\r\n--B1--\r\n',
+    );
+    assert.equal((await postMultipart('/settings', 'B1', malformedPartBody)).status, 400);
+    await assertStateUnchanged();
 
     // > 1 MiB multipart returns 413
     const bigBoundary = '----MoneeBigBoundary';
@@ -1139,6 +1176,26 @@ test('Milestone 4: JSON backup, atomic restore (file upload + paste fallback), a
       eurCsv,
       'date,type,category,amount,currency\r\n2026-11-21,expense,"Line 1\nLine 2",-25.50,EUR\r\n2026-11-20,income,Client Invoice,1500.00,EUR\r\n',
     );
+
+    // Quoted boundary parameter works identically for multipart restore
+    const quotedBoundary = '----MoneeQuotedBoundary';
+    const quotedBody = buildMultipart(quotedBoundary, [
+      { name: 'action', value: 'restore' },
+      { name: 'backup', filename: 'eur-quoted.json', value: JSON.stringify(eurBackup) },
+    ]);
+    const quotedRes = await rawRequest({
+      port: srv.port,
+      method: 'POST',
+      path: '/settings',
+      headers: {
+        Host: `127.0.0.1:${srv.port}`,
+        Origin: srv.url,
+        'Content-Type': `multipart/form-data; boundary="${quotedBoundary}"`,
+        'Content-Length': quotedBody.length,
+      },
+      body: quotedBody,
+    });
+    assert.equal(quotedRes.status, 303);
 
     // 8. Restore via pasted JSON fallback (application/x-www-form-urlencoded) to 0-decimal currency JPY
     const jpyBackup = {

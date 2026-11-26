@@ -168,6 +168,8 @@ function parseMultipartFormData(body, boundary) {
 
     const headerEnd = body.indexOf(HEADER_SEP, pos);
     if (headerEnd === -1) return null;
+    const earlyDelim = body.indexOf(crlfDelim, pos);
+    if (earlyDelim !== -1 && earlyDelim < headerEnd) return null;
     const headersText = body.subarray(pos, headerEnd).toString('utf8');
     const contentStart = headerEnd + HEADER_SEP.length;
 
@@ -423,7 +425,7 @@ const server = createServer(async (req, res) => {
         return sendText(415, 'Expected a form');
       }
       const rawBody = await readBody(req, MAX_FORM_BYTES);
-      if (rawBody === null) return sendText(413, 'Form too large');
+      if (rawBody === null) return sendText(413, 'Form too large', { Connection: 'close' });
       const params = new URLSearchParams(rawBody.toString('utf8'));
       const formValues = Object.fromEntries(params);
 
