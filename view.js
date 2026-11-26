@@ -380,7 +380,8 @@ export function renderSettings(state, opts = {}) {
 
   const isPrefsError = Boolean(error && formValues?.action === 'preferences');
   const isOpeningError = Boolean(error && formValues?.action === 'opening');
-  const generalError = error && !isPrefsError && !isOpeningError ? error : '';
+  const isRestoreError = Boolean(error && formValues?.action === 'restore');
+  const generalError = error && !isPrefsError && !isOpeningError && !isRestoreError ? error : '';
 
   const numFmtVal = isPrefsError ? String(formValues?.number_format ?? nf) : nf;
   const dateFmtVal = isPrefsError ? String(formValues?.date_format ?? df) : df;
@@ -394,6 +395,10 @@ export function renderSettings(state, opts = {}) {
   const openingDescribedBy = openingErr
     ? 'settings-opening-error settings-opening-hint'
     : 'settings-opening-hint';
+
+  const restoreFileErr = isRestoreError ? (fieldErrors.backup ?? '') : '';
+  const restoreJsonErr = isRestoreError ? (fieldErrors.backup_json ?? '') : '';
+  const restoreJsonVal = isRestoreError ? String(formValues?.backup_json ?? '') : '';
 
   const content = `<div class="receipt settings-page">
     <div class="settings-header">
@@ -459,6 +464,39 @@ export function renderSettings(state, opts = {}) {
         <span class="kind-badge">Locked</span>
       </div>
       <p class="hint">Currency is a fixed property of this ledger and cannot be switched in place. Relabeling existing amounts in a different currency would misrepresent past money.</p>
+    </section>
+
+    <section class="settings-section" aria-labelledby="backup-heading">
+      <h2 id="backup-heading">Data &amp; backup</h2>
+      <p class="hint">Download a complete JSON backup of your account, settings, active transactions, and recurring rules, or export your transactions as a spreadsheet-safe CSV.</p>
+      <div class="backup-actions">
+        <a class="btn" href="/backup.json">Download full backup (JSON)</a>
+        <a class="btn btn-secondary" href="/export.csv">Export transactions (CSV)</a>
+      </div>
+
+      <h3 class="subsection-heading">Restore from backup</h3>
+      <p class="restore-warning"><strong>Warning:</strong> Restoring a backup replaces your entire current ledger, including currency, starting balance, display preferences, transactions, and recurring rules. Download a backup first if you want to keep your current data.</p>
+      ${isRestoreError ? `<div class="alert" role="alert"><p>${esc(error)}</p></div>` : ''}
+
+      <form class="restore-form" method="post" action="/settings" enctype="multipart/form-data">
+        <input type="hidden" name="action" value="restore">
+        <div class="field field-full">
+          <label for="restore-file">Upload backup file (.json, max 1 MiB)</label>
+          <input id="restore-file" type="file" name="backup" accept=".json,application/json"${restoreFileErr ? ' aria-invalid="true" aria-describedby="restore-file-error"' : ''}>
+          ${fieldErrorHtml('restore-file-error', restoreFileErr)}
+        </div>
+        <button type="submit" class="btn-danger">Restore from file</button>
+      </form>
+
+      <form class="restore-form" method="post" action="/settings">
+        <input type="hidden" name="action" value="restore">
+        <div class="field field-full">
+          <label for="restore-json">Or paste backup JSON</label>
+          <textarea id="restore-json" name="backup_json" rows="6" spellcheck="false" placeholder="{&quot;format&quot;:&quot;monee-backup&quot;,&quot;version&quot;:1,...}"${restoreJsonErr ? ' aria-invalid="true" aria-describedby="restore-json-error"' : ''}>${esc(restoreJsonVal)}</textarea>
+          ${fieldErrorHtml('restore-json-error', restoreJsonErr)}
+        </div>
+        <button type="submit" class="btn-danger">Restore pasted JSON</button>
+      </form>
     </section>
   </div>`;
 
