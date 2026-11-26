@@ -7,7 +7,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { openLedger, today, csvSafeTextCell } from './ledger.js';
+import { openLedger, today, csvSafeTextCell, advanceRecurringDate, InputError } from './ledger.js';
 
 function startServer(dir) {
   const child = spawn(process.execPath, ['cli.js', '--no-browser'], {
@@ -1256,5 +1256,559 @@ test('Milestone 4: JSON backup, atomic restore (file upload + paste fallback), a
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('Milestone 5: advanceRecurringDate cadence clamping and safe-integer overflow protection', () => {
+  // Weekly & biweekly (including month and year rollovers)
+  assert.equal(advanceRecurringDate('2026-11-26', 'weekly', 26), '2026-12-03');
+  assert.equal(advanceRecurringDate('2026-12-28', 'weekly', 28), '2027-01-04');
+  assert.equal(advanceRecurringDate('2026-11-26', 'biweekly', 26), '2026-12-10');
+  assert.equal(advanceRecurringDate('2026-12-20', 'biweekly', 20), '2027-01-03');
+
+  // Monthly month-end clamping (non-leap year)
+  assert.equal(advanceRecurringDate('2026-01-31', 'monthly', 31), '2026-02-28');
+  assert.equal(advanceRecurringDate('2026-02-28', 'monthly', 31), '2026-03-31');
+  assert.equal(advanceRecurringDate('2026-03-31', 'monthly', 31), '2026-04-30');
+  assert.equal(advanceRecurringDate('2026-04-30', 'monthly', 31), '2026-05-31');
+  assert.equal(advanceRecurringDate('2026-12-31', 'monthly', 31), '2027-01-31');
+
+  // Monthly month-end clamping (leap year)
+  assert.equal(advanceRecurringDate('2028-01-31', 'monthly', 31), '2028-02-29');
+  assert.equal(advanceRecurringDate('2028-02-29', 'monthly', 31), '2028-03-31');
+
+  // Yearly leap-year clamping (Feb 29 -> Feb 28 -> ... -> Feb 29)
+  assert.equal(advanceRecurringDate('2028-02-29', 'yearly', 29), '2029-02-28');
+  assert.equal(advanceRecurringDate('2029-02-28', 'yearly', 29), '2030-02-28');
+  assert.equal(advanceRecurringDate('2030-02-28', 'yearly', 29), '2031-02-28');
+  assert.equal(advanceRecurringDate('2031-02-28', 'yearly', 29), '2032-02-29');
+
+  // Invalid date / cadence rejected
+  assert.throws(() => advanceRecurringDate('2026-02-29', 'monthly', 29), InputError);
+  assert.throws(() => advanceRecurringDate('2026-01-15', 'daily', 15), InputError);
+
+  // Atomic safe-integer balance overflow protection on confirm_recurring
+  const dir = mkdtempSync(join(tmpdir(), 'monee-m5-overflow-'));
+  try {
+    const ledger = openLedger(dir);
+    try {
+      ledger.save({ action: 'setup', currency: 'JPY', amount: '0' });
+      const db = new DatabaseSync(join(dir, 'ledger.db'));
+      try {
+        db.prepare('UPDATE account SET opening = ? WHERE id = 1').run(Number.MAX_SAFE_INTEGER - 5);
+      } finally {
+        db.close();
+      }
+      const added = ledger.saveUpcoming({
+        action: 'add_recurring',
+        title: 'Overflow Windfall',
+        kind: 'income',
+        amount: '10',
+        cadence: 'monthly',
+        next_day: today(),
+      });
+      assert.throws(
+        () => ledger.saveUpcoming({ action: 'confirm_recurring', id: String(added.rule.id) }),
+        InputError,
+      );
+      const after = ledger.state();
+      assert.equal(after.rows.length, 0, 'overflowing confirm must roll back entry insert');
+      assert.equal(after.recurring[0].next_day, today(), 'overflowing confirm must roll back date advance');
+
+      // Verify edit_recurring preserves anchor_day when next_day is unchanged and updates it when changed
+      const monthEnd = ledger.saveUpcoming({
+        action: 'add_recurring',
+        title: 'Month-End Bill',
+        kind: 'expense',
+        amount: '50',
+        cadence: 'monthly',
+        next_day: '2026-01-31',
+      });
+      // Advance once to 2026-02-28 (anchor_day stays 31)
+      ledger.saveUpcoming({ action: 'skip_recurring', id: String(monthEnd.rule.id) });
+      // Edit title without changing next_day -> anchor_day must remain 31
+      const keptAnchor = ledger.saveUpcoming({
+        action: 'edit_recurring',
+        id: String(monthEnd.rule.id),
+        title: 'Renamed Month-End Bill',
+        kind: 'expense',
+        amount: '60',
+        cadence: 'monthly',
+        next_day: '2026-02-28',
+      });
+      assert.equal(keptAnchor.rule.anchor_day, 31);
+      // Skipping again must bounce back to 2026-03-31
+      const skippedBack = ledger.saveUpcoming({ action: 'skip_recurring', id: String(monthEnd.rule.id) });
+      assert.equal(skippedBack.nextDay, '2026-03-31');
+      // Editing next_day to 2026-03-15 updates anchor_day to 15
+      const changedAnchor = ledger.saveUpcoming({
+        action: 'edit_recurring',
+        id: String(monthEnd.rule.id),
+        title: 'Renamed Month-End Bill',
+        kind: 'expense',
+        amount: '60',
+        cadence: 'monthly',
+        next_day: '2026-03-15',
+      });
+      assert.equal(changedAnchor.rule.anchor_day, 15);
+
+      // Pause the earlier-dated rule and verify state().recurring orders active rules before paused rules
+      ledger.saveUpcoming({ action: 'toggle_recurring', id: String(added.rule.id) });
+      const ordered = ledger.state().recurring;
+      assert.equal(ordered[0].id, monthEnd.rule.id, 'active rule ordered before paused rule');
+      assert.equal(ordered[1].id, added.rule.id, 'paused rule ordered after active rules');
+    } finally {
+      ledger.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Milestone 5: upcoming recurring income & subscriptions lifecycle, isolation, nav badge, and backup round-trip', { timeout: 25000 }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'monee-m5-test-'));
+  let srv;
+
+  function shiftIsoDay(isoDay, deltaDays) {
+    const [y, m, d] = isoDay.split('-').map(Number);
+    return new Date(Date.UTC(y, m - 1, d + deltaDays)).toISOString().slice(0, 10);
+  }
+
+  function formatDmy(isoDay) {
+    const [y, m, d] = isoDay.split('-');
+    return `${d}/${m}/${y}`;
+  }
+
+  try {
+    srv = await startServer(dir);
+    const get = (path = '/') => fetch(`${srv.url}${path}`, { redirect: 'manual' });
+    const post = (path, fields, origin = srv.url) =>
+      fetch(`${srv.url}${path}`, {
+        method: 'POST',
+        headers: { Origin: origin },
+        body: new URLSearchParams(fields),
+        redirect: 'manual',
+      });
+
+    // Pre-setup POST /upcoming rejected with 400
+    assert.equal(
+      (
+        await post('/upcoming', {
+          action: 'add_recurring',
+          title: 'Rent',
+          kind: 'expense',
+          amount: '100.00',
+          cadence: 'monthly',
+          next_day: today(),
+        })
+      ).status,
+      400,
+    );
+
+    // Setup ledger: opening USD 100.00 + initial Allowance +50.00 => balance 150.00, monthIncome 50.00, monthExpense 0.00
+    const d = today();
+    const yesterday = shiftIsoDay(d, -1);
+    const futureDay = shiftIsoDay(d, 10);
+    const yesterdayInCurrentMonth = yesterday.startsWith(d.slice(0, 7));
+
+    assert.equal((await post('/', { action: 'setup', currency: 'USD', amount: '100.00' })).status, 303);
+    assert.equal(
+      (await post('/', { action: 'entry', kind: 'income', day: d, category: 'Allowance', amount: '50.00' })).status,
+      303,
+    );
+
+    const assertHomeUnchanged = async (label) => {
+      const homeHtml = await (await get('/')).text();
+      assert.match(homeHtml, /<h1>USD 150\.00<\/h1>/, `${label}: balance unchanged`);
+      assert.match(homeHtml, /Income USD 50\.00/, `${label}: monthly income unchanged`);
+      assert.match(homeHtml, /Expenses USD 0\.00/, `${label}: monthly expenses unchanged`);
+      return homeHtml;
+    };
+
+    // Security checks on POST /upcoming
+    assert.equal(
+      (
+        await post(
+          '/upcoming',
+          { action: 'add_recurring', title: 'Rent', kind: 'expense', amount: '10.00', cadence: 'monthly', next_day: d },
+          'http://evil.example',
+        )
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await fetch(`${srv.url}/upcoming`, {
+          method: 'POST',
+          headers: { Origin: srv.url, 'Content-Type': 'application/json' },
+          body: '{}',
+        })
+      ).status,
+      415,
+    );
+    const oversizedUpcoming = await rawRequest({
+      port: srv.port,
+      method: 'POST',
+      path: '/upcoming',
+      headers: {
+        Host: `127.0.0.1:${srv.port}`,
+        Origin: srv.url,
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'Content-Length': 9000,
+      },
+      body: `action=add_recurring&title=${'a'.repeat(8970)}`,
+    });
+    assert.equal(oversizedUpcoming.status, 413);
+    assert.equal(oversizedUpcoming.headers.connection, 'close');
+
+    // Empty /upcoming accessibility, isolation copy, jump-add, defaults, and plain Upcoming nav link
+    const emptyUpcomingHtml = await (await get('/upcoming')).text();
+    assertLandmarksAndHeadings(emptyUpcomingHtml, { expectNav: true });
+    assert.match(emptyUpcomingHtml, /<h1 id="upcoming-heading">Upcoming<\/h1>/);
+    assert.match(emptyUpcomingHtml, /do <strong>not<\/strong> affect your actual balance or monthly totals/i);
+    const jumpIdx = emptyUpcomingHtml.indexOf('<a class="jump-add" href="#add-recurring">Add recurring item</a>');
+    const listHeadingIdx = emptyUpcomingHtml.indexOf('<h2 class="tape-heading">Scheduled items</h2>');
+    assert.ok(jumpIdx > 0 && jumpIdx < listHeadingIdx, 'jump-add link appears before scheduled items');
+    assert.match(emptyUpcomingHtml, /id="add-recurring-kind"[\s\S]*?<option value="expense" selected>Expense<\/option>/);
+    assert.match(emptyUpcomingHtml, /id="add-recurring-cadence"[\s\S]*?<option value="monthly" selected>Monthly<\/option>/);
+    assert.match(emptyUpcomingHtml, new RegExp(`id="add-recurring-next-day"[^>]*value="${d}"`));
+    assert.match(emptyUpcomingHtml, /<a href="\/upcoming" aria-current="page">Upcoming<\/a>/);
+
+    // Invalid add_recurring returns 400 with preserved inputs and inline field errors
+    const badAdd = await post('/upcoming', {
+      action: 'add_recurring',
+      title: '   ',
+      kind: 'income',
+      amount: '-5.00',
+      cadence: 'daily',
+      next_day: '2026-02-30',
+    });
+    assert.equal(badAdd.status, 400);
+    const badAddHtml = await badAdd.text();
+    assert.match(badAddHtml, /role="alert"/);
+    assert.match(badAddHtml, /id="add-recurring-title"[^>]*aria-invalid="true"[^>]*aria-describedby="add-recurring-title-error"/);
+    assert.match(badAddHtml, /id="add-recurring-amount"[^>]*value="-5\.00"[^>]*aria-invalid="true"/);
+    assert.match(badAddHtml, /id="add-recurring-cadence"[^>]*aria-invalid="true"/);
+    assert.match(badAddHtml, /id="add-recurring-next-day"[^>]*value="2026-02-30"[^>]*aria-invalid="true"/);
+    assert.match(badAddHtml, /id="add-recurring-kind"[\s\S]*?<option value="income" selected>Income<\/option>/);
+
+    // Add 3 rules:
+    // #1 Overdue weekly expense (yesterday, $12.50)
+    // #2 Due-today monthly income (today, $200.00)
+    // #3 Scheduled future biweekly expense (futureDay, $15.00)
+    const add1 = await post('/upcoming', {
+      action: 'add_recurring',
+      title: 'Streaming Plan',
+      kind: 'expense',
+      amount: '12.50',
+      cadence: 'weekly',
+      next_day: yesterday,
+    });
+    assert.equal(add1.status, 303);
+    const add1Flash = await (await get(add1.headers.get('location'))).text();
+    assert.match(add1Flash, /<div class="notice" role="status"><p>Added weekly expense Streaming Plan \(-USD 12\.50\)/);
+
+    assert.equal(
+      (
+        await post('/upcoming', {
+          action: 'add_recurring',
+          title: 'Monthly Salary',
+          kind: 'income',
+          amount: '200.00',
+          cadence: 'monthly',
+          next_day: d,
+        })
+      ).status,
+      303,
+    );
+    assert.equal(
+      (
+        await post('/upcoming', {
+          action: 'add_recurring',
+          title: 'Gym Membership',
+          kind: 'expense',
+          amount: '15.00',
+          cadence: 'biweekly',
+          next_day: futureDay,
+        })
+      ).status,
+      303,
+    );
+
+    // Strict invariant: adding recurring rules NEVER changes balance or monthly totals on /
+    const homeWith2Due = await assertHomeUnchanged('after adding recurring rules');
+
+    // Nav due-count badge shows (2) ONLY for active rules with next_day <= today() across /, /upcoming, /settings
+    for (const route of ['/', '/upcoming', '/settings']) {
+      const pageHtml = route === '/' ? homeWith2Due : await (await get(route)).text();
+      assertLandmarksAndHeadings(pageHtml, { expectNav: true });
+      assert.match(
+        pageHtml,
+        /aria-label="Upcoming, 2 items due">Upcoming <span class="nav-badge" aria-hidden="true">\(2\)<\/span><\/a>/,
+        `nav due badge on ${route}`,
+      );
+    }
+
+    // Verify status badges, type badges, +/- signs, <time>, and unique rule-specific aria-labels
+    const upcomingHtml = await (await get('/upcoming')).text();
+    assert.match(upcomingHtml, /<span class="status-badge status-overdue">Overdue<\/span>/);
+    assert.match(upcomingHtml, /<span class="status-badge status-due">Due today<\/span>/);
+    assert.match(upcomingHtml, /<span class="status-badge status-scheduled">Scheduled<\/span>/);
+    assert.match(upcomingHtml, /<span class="kind-badge kind-expense">Expense<\/span>/);
+    assert.match(upcomingHtml, /<span class="kind-badge kind-income">Income<\/span>/);
+    assert.match(upcomingHtml, /<b class="amount">-USD 12\.50<\/b>/);
+    assert.match(upcomingHtml, /<b class="amount">\+USD 200\.00<\/b>/);
+    assert.match(upcomingHtml, /<b class="amount">-USD 15\.00<\/b>/);
+    assert.match(upcomingHtml, new RegExp(`<time datetime="${yesterday}">${yesterday}<\\/time>`));
+    assert.match(upcomingHtml, new RegExp(`<time datetime="${d}">${d}<\\/time>`));
+    assert.match(upcomingHtml, new RegExp(`<time datetime="${futureDay}">${futureDay}<\\/time>`));
+
+    // Rule-specific aria-labels starting with visible button text
+    assert.match(
+      upcomingHtml,
+      new RegExp(`aria-label="Confirm paid for Streaming Plan, weekly expense USD 12\\.50, next due ${yesterday}">Confirm paid<\\/button>`),
+    );
+    assert.match(
+      upcomingHtml,
+      new RegExp(`aria-label="Confirm received for Monthly Salary, monthly income USD 200\\.00, next due ${d}">Confirm received<\\/button>`),
+    );
+    assert.match(
+      upcomingHtml,
+      new RegExp(`aria-label="Skip Streaming Plan, weekly expense USD 12\\.50, next due ${yesterday}">Skip<\\/button>`),
+    );
+    assert.match(
+      upcomingHtml,
+      new RegExp(`aria-label="Edit Streaming Plan, weekly expense USD 12\\.50, next due ${yesterday}">Edit<\\/a>`),
+    );
+    assert.match(
+      upcomingHtml,
+      new RegExp(`aria-label="Pause Streaming Plan, weekly expense USD 12\\.50, next due ${yesterday}">Pause<\\/button>`),
+    );
+    assert.match(
+      upcomingHtml,
+      new RegExp(`aria-label="Delete Streaming Plan, weekly expense USD 12\\.50, next due ${yesterday}">Delete<\\/button>`),
+    );
+
+    // Server-driven edit (?edit=1): pre-populated, Save changes, Cancel, separate Delete form
+    const editRuleHtml = await (await get('/upcoming?edit=1')).text();
+    assertLandmarksAndHeadings(editRuleHtml, { expectNav: true });
+    assert.match(editRuleHtml, /<article class="recurring-card is-editing" id="recurring-1">/);
+    assert.match(editRuleHtml, /id="edit-recurring-1-title"[^>]*value="Streaming Plan"/);
+    assert.match(editRuleHtml, /id="edit-recurring-1-amount"[^>]*value="12\.50"/);
+    assert.match(editRuleHtml, /<a class="btn btn-secondary" href="\/upcoming#recurring-1">Cancel<\/a>/);
+
+    // Cancel closes editor cleanly with zero side effects
+    const canceledHtml = await (await get('/upcoming')).text();
+    assert.doesNotMatch(canceledHtml, /class="editor"/);
+
+    // Invalid edit returns 400, keeps editor open, preserves submitted inputs + inline errors
+    const badEdit = await post('/upcoming', {
+      action: 'edit_recurring',
+      id: '1',
+      title: 'Edited Streaming',
+      kind: 'expense',
+      amount: '0',
+      cadence: 'weekly',
+      next_day: 'bad-date',
+    });
+    assert.equal(badEdit.status, 400);
+    const badEditHtml = await badEdit.text();
+    const editSlice = badEditHtml.slice(
+      badEditHtml.indexOf('<div class="editor">'),
+      badEditHtml.indexOf('<section class="entry" id="add-recurring"'),
+    );
+    assert.match(editSlice, /role="alert"/);
+    assert.match(editSlice, /id="edit-recurring-1-title"[^>]*value="Edited Streaming"/);
+    assert.match(editSlice, /id="edit-recurring-1-amount"[^>]*value="0"[^>]*aria-invalid="true"/);
+    assert.match(editSlice, /id="edit-recurring-1-next-day"[^>]*value="bad-date"[^>]*aria-invalid="true"/);
+
+    // Valid edit updates rule without altering balance or monthly totals on /
+    const okEdit = await post('/upcoming', {
+      action: 'edit_recurring',
+      id: '1',
+      title: 'Music & Video',
+      kind: 'expense',
+      amount: '14.00',
+      cadence: 'weekly',
+      next_day: yesterday,
+    });
+    assert.equal(okEdit.status, 303);
+    await assertHomeUnchanged('after editing recurring rule');
+
+    // Pause rule #1: status becomes Paused, no Confirm/Skip while paused, dueCount drops 2 -> 1
+    const pauseRes = await post('/upcoming', { action: 'toggle_recurring', id: '1' });
+    assert.equal(pauseRes.status, 303);
+    const pausedHtml = await (await get(pauseRes.headers.get('location'))).text();
+    assert.match(pausedHtml, /role="status".*Paused Music &amp; Video/);
+    assert.match(pausedHtml, /aria-label="Upcoming, 1 item due">Upcoming <span class="nav-badge" aria-hidden="true">\(1\)<\/span><\/a>/);
+    const pausedCardStart = pausedHtml.indexOf('id="recurring-1"');
+    const pausedCardEnd = pausedHtml.indexOf('</article>', pausedCardStart);
+    const pausedCard = pausedHtml.slice(pausedCardStart, pausedCardEnd);
+    assert.match(pausedCard, /<span class="status-badge status-paused">Paused<\/span>/);
+    assert.match(pausedCard, />Resume<\/button>/);
+    assert.doesNotMatch(pausedCard, /confirm_recurring/);
+    assert.doesNotMatch(pausedCard, /skip_recurring/);
+    await assertHomeUnchanged('after pausing recurring rule');
+
+    // Paused rule cannot be confirmed or skipped (400)
+    const confirmPaused = await post('/upcoming', { action: 'confirm_recurring', id: '1' });
+    assert.equal(confirmPaused.status, 400);
+    assert.match(await confirmPaused.text(), /role="alert"/);
+    const skipPaused = await post('/upcoming', { action: 'skip_recurring', id: '1' });
+    assert.equal(skipPaused.status, 400);
+    assert.match(await skipPaused.text(), /role="alert"/);
+    await assertHomeUnchanged('after rejected confirm/skip on paused rule');
+
+    // Resume rule #1: active again, dueCount back to 2
+    const resumeRes = await post('/upcoming', { action: 'toggle_recurring', id: '1' });
+    assert.equal(resumeRes.status, 303);
+    const resumedHtml = await (await get(resumeRes.headers.get('location'))).text();
+    assert.match(resumedHtml, /aria-label="Upcoming, 2 items due"/);
+    await assertHomeUnchanged('after resuming recurring rule');
+
+    // Skip rule #1 (weekly): advances next_day by 7 days, does NOT insert entry, balance/totals untouched
+    const expectedAfterSkip = advanceRecurringDate(yesterday, 'weekly', Number(yesterday.slice(8, 10)));
+    const skipRes = await post('/upcoming', { action: 'skip_recurring', id: '1' });
+    assert.equal(skipRes.status, 303);
+    const skipFlashHtml = await (await get(skipRes.headers.get('location'))).text();
+    assert.match(
+      skipFlashHtml,
+      new RegExp(`role="status".*Skipped Music &amp; Video \\(${yesterday}\\)\\. Next due: ${expectedAfterSkip}\\.`),
+    );
+    assert.match(skipFlashHtml, /aria-label="Upcoming, 1 item due"/);
+    await assertHomeUnchanged('after skipping recurring rule');
+
+    // Confirm rule #2 (Monthly Salary, due today, +200.00): atomically logs entry, updates balance & monthly income, advances next_day
+    const expectedNextSalary = advanceRecurringDate(d, 'monthly', Number(d.slice(8, 10)));
+    const confirmIncomeRes = await post('/upcoming', { action: 'confirm_recurring', id: '2' });
+    assert.equal(confirmIncomeRes.status, 303);
+    const confirmIncomeHtml = await (await get(confirmIncomeRes.headers.get('location'))).text();
+    assert.match(
+      confirmIncomeHtml,
+      new RegExp(
+        `role="status".*Confirmed received: Monthly Salary \\(\\+USD 200\\.00\\) logged for ${d}\\. Current balance: USD 350\\.00\\. Next due: ${expectedNextSalary}\\.`,
+      ),
+    );
+    // Due count is now 0 -> plain Upcoming nav link
+    assert.match(confirmIncomeHtml, /<a href="\/upcoming" aria-current="page">Upcoming<\/a>/);
+
+    const homeAfterIncome = await (await get('/')).text();
+    assert.match(homeAfterIncome, /<h1>USD 350\.00<\/h1>/);
+    assert.match(homeAfterIncome, /Income USD 250\.00/);
+    assert.match(homeAfterIncome, /Expenses USD 0\.00/);
+    assert.match(homeAfterIncome, /<strong>Monthly Salary<\/strong>/);
+
+    // Add an overdue expense (#4) and confirm it -> entry logged with rule.next_day (yesterday)
+    assert.equal(
+      (
+        await post('/upcoming', {
+          action: 'add_recurring',
+          title: 'Phone Bill',
+          kind: 'expense',
+          amount: '30.00',
+          cadence: 'monthly',
+          next_day: yesterday,
+        })
+      ).status,
+      303,
+    );
+    const expectedNextPhone = advanceRecurringDate(yesterday, 'monthly', Number(yesterday.slice(8, 10)));
+    const confirmOverdueRes = await post('/upcoming', { action: 'confirm_recurring', id: '4' });
+    assert.equal(confirmOverdueRes.status, 303);
+    const confirmOverdueHtml = await (await get(confirmOverdueRes.headers.get('location'))).text();
+    assert.match(
+      confirmOverdueHtml,
+      new RegExp(
+        `role="status".*Confirmed paid: Phone Bill \\(-USD 30\\.00\\) logged for ${yesterday}\\. Current balance: USD 320\\.00\\. Next due: ${expectedNextPhone}\\.`,
+      ),
+    );
+
+    const homeAfterOverdue = await (await get('/')).text();
+    assert.match(homeAfterOverdue, /<h1>USD 320\.00<\/h1>/);
+    assert.match(
+      homeAfterOverdue,
+      new RegExp(`<time datetime="${yesterday}">${yesterday}<\\/time>[\\s\\S]*?<strong>Phone Bill<\\/strong>`),
+    );
+    if (yesterdayInCurrentMonth) {
+      assert.match(homeAfterOverdue, /Expenses USD 30\.00/);
+    }
+
+    // Confirm future-dated rule #3 (Gym Membership, futureDay, -15.00):
+    // entry is logged with day = today() (maintaining day <= today() invariant) and next_day advances from futureDay
+    const expectedNextGym = advanceRecurringDate(futureDay, 'biweekly', Number(futureDay.slice(8, 10)));
+    const confirmFutureRes = await post('/upcoming', { action: 'confirm_recurring', id: '3' });
+    assert.equal(confirmFutureRes.status, 303);
+    const confirmFutureHtml = await (await get(confirmFutureRes.headers.get('location'))).text();
+    assert.match(
+      confirmFutureHtml,
+      new RegExp(
+        `role="status".*Confirmed paid: Gym Membership \\(-USD 15\\.00\\) logged for ${d}\\. Current balance: USD 305\\.00\\. Next due: ${expectedNextGym}\\.`,
+      ),
+    );
+
+    const homeAfterFutureConfirm = await (await get('/')).text();
+    assert.match(homeAfterFutureConfirm, /<h1>USD 305\.00<\/h1>/);
+    assert.match(
+      homeAfterFutureConfirm,
+      new RegExp(`<time datetime="${d}">${d}<\\/time>[\\s\\S]*?<strong>Gym Membership<\\/strong>`),
+    );
+
+    // Delete recurring rule #4 (Phone Bill): removes rule without touching already-logged Phone Bill transaction
+    const delRuleRes = await post('/upcoming', { action: 'delete_recurring', id: '4' });
+    assert.equal(delRuleRes.status, 303);
+    const afterDelRuleHtml = await (await get(delRuleRes.headers.get('location'))).text();
+    assert.match(afterDelRuleHtml, /role="status".*Deleted recurring expense Phone Bill/);
+    assert.doesNotMatch(afterDelRuleHtml, /id="recurring-4"/);
+
+    const homeAfterRuleDelete = await (await get('/')).text();
+    assert.match(homeAfterRuleDelete, /<h1>USD 305\.00<\/h1>/);
+    assert.match(homeAfterRuleDelete, /<strong>Phone Bill<\/strong>/);
+
+    // Switch formatting preferences (EU + DMY) and verify /upcoming honors them while keeping <time datetime> ISO
+    assert.equal(
+      (await post('/settings', { action: 'preferences', number_format: 'eu', date_format: 'dmy' })).status,
+      303,
+    );
+    const upcomingEuHtml = await (await get('/upcoming')).text();
+    assert.match(upcomingEuHtml, /USD 305,00/);
+    assert.match(upcomingEuHtml, /\+USD 200,00/);
+    assert.match(
+      upcomingEuHtml,
+      new RegExp(`<time datetime="${expectedNextSalary}">${formatDmy(expectedNextSalary).replaceAll('/', '\\/')}<\\/time>`),
+    );
+
+    // Round-trip recurring rules through GET /backup.json -> mutate -> POST /settings restore -> server restart
+    const backupBefore = await (await get('/backup.json')).json();
+    assert.equal(backupBefore.recurring.length, 3);
+
+    // Pause rule #2 and delete rule #1 before restoring
+    assert.equal((await post('/upcoming', { action: 'toggle_recurring', id: '2' })).status, 303);
+    assert.equal((await post('/upcoming', { action: 'delete_recurring', id: '1' })).status, 303);
+    assert.equal((await (await get('/backup.json')).json()).recurring.length, 2);
+
+    const restoreRes = await post('/settings', {
+      action: 'restore',
+      backup_json: JSON.stringify(backupBefore),
+    });
+    assert.equal(restoreRes.status, 303);
+
+    await srv.stop();
+    srv = await startServer(dir);
+
+    const backupAfterRestart = await (await get('/backup.json')).json();
+    assert.deepEqual(backupAfterRestart.account, backupBefore.account);
+    assert.deepEqual(backupAfterRestart.settings, backupBefore.settings);
+    assert.deepEqual(backupAfterRestart.entries, backupBefore.entries);
+    assert.deepEqual(backupAfterRestart.recurring, backupBefore.recurring);
+
+    const upcomingAfterRestart = await (await get('/upcoming')).text();
+    assert.match(upcomingAfterRestart, /Music &amp; Video/);
+    assert.match(upcomingAfterRestart, /Monthly Salary/);
+    assert.match(upcomingAfterRestart, /Gym Membership/);
+    assert.match(upcomingAfterRestart, /USD 305,00/);
+  } finally {
+    if (srv) await srv.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 
 

@@ -69,11 +69,21 @@ export function formatSignedInputAmount(minorUnits, currency) {
   return `${sign}${formatInputAmount(minorUnits, currency)}`;
 }
 
-function shell({ title, route, hasAccount, flash = null, generalError = '', content }) {
+function shell({ title, route, hasAccount, dueCount = 0, flash = null, generalError = '', content }) {
+  const safeDueCount = Number.isInteger(dueCount) && dueCount > 0 ? dueCount : 0;
+  const upcomingAria =
+    safeDueCount > 0
+      ? ` aria-label="Upcoming, ${safeDueCount} ${safeDueCount === 1 ? 'item' : 'items'} due"`
+      : '';
+  const upcomingLabel =
+    safeDueCount > 0
+      ? `Upcoming <span class="nav-badge" aria-hidden="true">(${safeDueCount})</span>`
+      : 'Upcoming';
+
   const nav = hasAccount
     ? `<nav class="primary-nav" aria-label="Primary">
         <a href="/"${route === '/' ? ' aria-current="page"' : ''}>Ledger</a>
-        <a href="/upcoming"${route === '/upcoming' ? ' aria-current="page"' : ''}>Upcoming</a>
+        <a href="/upcoming"${route === '/upcoming' ? ' aria-current="page"' : ''}${upcomingAria}>${upcomingLabel}</a>
         <a href="/settings"${route === '/settings' ? ' aria-current="page"' : ''}>Settings</a>
       </nav>`
     : '';
@@ -208,6 +218,13 @@ export const DATE_FORMAT_LABELS = {
   dmy: 'DD/MM/YYYY (26/11/2026)',
   mdy: 'MM/DD/YYYY (11/26/2026)',
   short: 'Short (26 Nov 2026)',
+};
+
+export const CADENCE_LABELS = {
+  weekly: 'Weekly',
+  biweekly: 'Biweekly',
+  monthly: 'Monthly',
+  yearly: 'Yearly',
 };
 
 export function render(state, opts = {}) {
@@ -363,6 +380,7 @@ export function render(state, opts = {}) {
     title: 'Monee | Personal ledger',
     route: '/',
     hasAccount: true,
+    dueCount: state.dueCount ?? 0,
     flash,
     generalError,
     content,
@@ -504,30 +522,235 @@ export function renderSettings(state, opts = {}) {
     title: 'Monee | Settings',
     route: '/settings',
     hasAccount: true,
+    dueCount: state.dueCount ?? 0,
     flash,
     generalError,
     content,
   });
 }
 
-export function renderPlaceholder({ route, heading, sectionLabel, description, state = null }) {
-  const summaryHtml =
-    state?.account
-      ? `<p class="settings-summary">Current balance: <strong>${formatMoney(state.balance, state.account.currency, state.settings?.number_format ?? 'us')}</strong> &middot; Today: <time datetime="${esc(today())}">${esc(formatDate(today(), state.settings?.date_format ?? 'iso'))}</time></p>`
-      : '';
+function recurringStatus(rule, todayIso) {
+  if (!rule.active) return { key: 'paused', label: 'Paused' };
+  if (rule.next_day < todayIso) return { key: 'overdue', label: 'Overdue' };
+  if (rule.next_day === todayIso) return { key: 'due', label: 'Due today' };
+  return { key: 'scheduled', label: 'Scheduled' };
+}
 
-  const content = `<section class="receipt page-card" aria-labelledby="page-heading">
-    <small>${esc(sectionLabel)}</small>
-    <h1 id="page-heading">${esc(heading)}</h1>
-    ${summaryHtml}
-    <p class="lead">${esc(description)}</p>
-    <a class="btn" href="/">Back to ledger</a>
-  </section>`;
+function recurringForm({ currency, prefix, rule = null, values = null, error = '', fieldErrors = {} }) {
+  const p = digits.get(currency) ?? 2;
+  const titleVal = values ? String(values.title ?? '') : rule ? rule.title : '';
+  const kindVal = values ? String(values.kind ?? 'expense') : rule ? rule.kind : 'expense';
+  const amountVal = values
+    ? String(values.amount ?? '')
+    : rule
+      ? formatInputAmount(rule.amount, currency)
+      : '';
+  const cadenceVal = values ? String(values.cadence ?? 'monthly') : rule ? rule.cadence : 'monthly';
+  const nextDayVal = values ? String(values.next_day ?? '') : rule ? rule.next_day : today();
+  const inputMode = p > 0 ? 'decimal' : 'numeric';
+  const placeholder = p > 0 ? '0.00' : '0';
+
+  const titleId = `${prefix}-title`;
+  const kindId = `${prefix}-kind`;
+  const amountId = `${prefix}-amount`;
+  const cadenceId = `${prefix}-cadence`;
+  const nextDayId = `${prefix}-next-day`;
+
+  const titleErr = fieldErrors.title ?? '';
+  const kindErr = fieldErrors.kind ?? '';
+  const amountErr = fieldErrors.amount ?? '';
+  const cadenceErr = fieldErrors.cadence ?? '';
+  const nextDayErr = fieldErrors.next_day ?? '';
+
+  const alertHtml = error ? `<div class="alert" role="alert"><p>${esc(error)}</p></div>` : '';
+  const actionsHtml = rule
+    ? `<div class="form-actions">
+        <button type="submit">Save changes</button>
+        <a class="btn btn-secondary" href="/upcoming#recurring-${esc(rule.id)}">Cancel</a>
+      </div>`
+    : '<button type="submit">Add recurring item</button>';
+
+  return `${alertHtml}
+  <form method="post" action="/upcoming">
+    <input type="hidden" name="action" value="${rule ? 'edit_recurring' : 'add_recurring'}">
+    ${rule ? `<input type="hidden" name="id" value="${esc(rule.id)}">` : ''}
+    <div class="field field-full">
+      <label for="${titleId}">Title</label>
+      <input id="${titleId}" type="text" name="title" maxlength="60" placeholder="e.g. Rent or Salary" value="${esc(titleVal)}"${titleErr ? ` aria-invalid="true" aria-describedby="${titleId}-error"` : ''} required>
+      ${fieldErrorHtml(`${titleId}-error`, titleErr)}
+    </div>
+    <div class="field">
+      <label for="${kindId}">Type</label>
+      <select id="${kindId}" name="kind"${kindErr ? ` aria-invalid="true" aria-describedby="${kindId}-error"` : ''}>
+        <option value="expense"${kindVal === 'expense' ? ' selected' : ''}>Expense</option>
+        <option value="income"${kindVal === 'income' ? ' selected' : ''}>Income</option>
+      </select>
+      ${fieldErrorHtml(`${kindId}-error`, kindErr)}
+    </div>
+    <div class="field">
+      <label for="${amountId}">Amount (${esc(currency)})</label>
+      <input id="${amountId}" type="text" name="amount" inputmode="${inputMode}" autocomplete="off" placeholder="${placeholder}" value="${esc(amountVal)}"${amountErr ? ` aria-invalid="true" aria-describedby="${amountId}-error"` : ''} required>
+      ${fieldErrorHtml(`${amountId}-error`, amountErr)}
+    </div>
+    <div class="field">
+      <label for="${cadenceId}">Cadence</label>
+      <select id="${cadenceId}" name="cadence"${cadenceErr ? ` aria-invalid="true" aria-describedby="${cadenceId}-error"` : ''}>
+        ${Object.entries(CADENCE_LABELS)
+          .map(
+            ([value, label]) =>
+              `<option value="${value}"${value === cadenceVal ? ' selected' : ''}>${esc(label)}</option>`,
+          )
+          .join('')}
+      </select>
+      ${fieldErrorHtml(`${cadenceId}-error`, cadenceErr)}
+    </div>
+    <div class="field">
+      <label for="${nextDayId}">Next due date</label>
+      <input id="${nextDayId}" type="date" name="next_day" value="${esc(nextDayVal)}"${nextDayErr ? ` aria-invalid="true" aria-describedby="${nextDayId}-error"` : ''} required>
+      ${fieldErrorHtml(`${nextDayId}-error`, nextDayErr)}
+    </div>
+    ${actionsHtml}
+  </form>`;
+}
+
+export function renderUpcoming(state, opts = {}) {
+  const { error = '', fieldErrors = {}, formValues = null, flash = null, editId = null } = opts;
+  const {
+    account,
+    settings = { number_format: 'us', date_format: 'iso' },
+    balance,
+    recurring = [],
+    dueCount = 0,
+  } = state;
+  const c = account.currency;
+  const nf = settings.number_format;
+  const df = settings.date_format;
+  const todayIso = today();
+
+  const isAddError = Boolean(error && formValues?.action === 'add_recurring');
+  const failedEditId =
+    error && formValues?.action === 'edit_recurring' && formValues?.id && /^\d+$/.test(formValues.id)
+      ? Number(formValues.id)
+      : null;
+  const hasFailedEditRule = failedEditId !== null && recurring.some((r) => r.id === failedEditId);
+  const activeEditId = hasFailedEditRule
+    ? failedEditId
+    : editId !== null && recurring.some((r) => r.id === editId)
+      ? editId
+      : null;
+  const generalError = error && !isAddError && !hasFailedEditRule ? error : '';
+
+  const listHtml = recurring.length
+    ? recurring
+        .map((rule) => {
+          const isIncome = rule.kind === 'income';
+          const kindLabel = isIncome ? 'Income' : 'Expense';
+          const signedAmount = isIncome ? rule.amount : -rule.amount;
+          const cadenceLabel = CADENCE_LABELS[rule.cadence] ?? rule.cadence;
+          const status = recurringStatus(rule, todayIso);
+          const formattedNextDay = formatDate(rule.next_day, df);
+          const ruleContext = `${rule.title}, ${cadenceLabel.toLowerCase()} ${rule.kind} ${formatAbsMoney(rule.amount, c, nf)}, next due ${formattedNextDay}`;
+          const isEditing = activeEditId === rule.id;
+          const isThisEditError = hasFailedEditRule && failedEditId === rule.id;
+          const confirmText = isIncome ? 'Confirm received' : 'Confirm paid';
+
+          const controlsHtml = isEditing
+            ? `<div class="editor">
+                <h3 class="editor-title">Edit recurring item</h3>
+                ${recurringForm({
+                  currency: c,
+                  prefix: `edit-recurring-${rule.id}`,
+                  rule,
+                  values: isThisEditError ? formValues : null,
+                  error: isThisEditError ? error : '',
+                  fieldErrors: isThisEditError ? fieldErrors : {},
+                })}
+                <form class="delete-form" method="post" action="/upcoming">
+                  <input type="hidden" name="action" value="delete_recurring">
+                  <input type="hidden" name="id" value="${esc(rule.id)}">
+                  <button type="submit" class="btn-danger" aria-label="Delete ${esc(ruleContext)}">Delete</button>
+                </form>
+              </div>`
+            : `<div class="rule-actions">
+                ${
+                  rule.active
+                    ? `<form class="inline-action-form" method="post" action="/upcoming">
+                        <input type="hidden" name="action" value="confirm_recurring">
+                        <input type="hidden" name="id" value="${esc(rule.id)}">
+                        <button type="submit" aria-label="${esc(confirmText)} for ${esc(ruleContext)}">${esc(confirmText)}</button>
+                      </form>
+                      <form class="inline-action-form" method="post" action="/upcoming">
+                        <input type="hidden" name="action" value="skip_recurring">
+                        <input type="hidden" name="id" value="${esc(rule.id)}">
+                        <button type="submit" class="btn-secondary" aria-label="Skip ${esc(ruleContext)}">Skip</button>
+                      </form>`
+                    : ''
+                }
+                <a class="btn btn-secondary" href="/upcoming?edit=${esc(rule.id)}#recurring-${esc(rule.id)}" aria-label="Edit ${esc(ruleContext)}">Edit</a>
+                <form class="inline-action-form" method="post" action="/upcoming">
+                  <input type="hidden" name="action" value="toggle_recurring">
+                  <input type="hidden" name="id" value="${esc(rule.id)}">
+                  <button type="submit" class="btn-secondary" aria-label="${rule.active ? 'Pause' : 'Resume'} ${esc(ruleContext)}">${rule.active ? 'Pause' : 'Resume'}</button>
+                </form>
+                <form class="inline-action-form" method="post" action="/upcoming">
+                  <input type="hidden" name="action" value="delete_recurring">
+                  <input type="hidden" name="id" value="${esc(rule.id)}">
+                  <button type="submit" class="btn-danger" aria-label="Delete ${esc(ruleContext)}">Delete</button>
+                </form>
+              </div>`;
+
+          return `<article class="recurring-card${isEditing ? ' is-editing' : ''}${rule.active ? '' : ' is-paused'}" id="recurring-${esc(rule.id)}">
+            <div class="line">
+              <div>
+                <div class="entry-meta">
+                  <span class="status-badge status-${status.key}">${status.label}</span>
+                  <span class="kind-badge kind-${rule.kind}">${kindLabel}</span>
+                  <span class="cadence-label">${esc(cadenceLabel)}</span>
+                </div>
+                <strong>${esc(rule.title)}</strong>
+                <div class="recurring-due">Next due: <time datetime="${esc(rule.next_day)}">${esc(formattedNextDay)}</time></div>
+              </div>
+              <b class="amount">${formatSignedMoney(signedAmount, c, nf)}</b>
+            </div>
+            ${controlsHtml}
+          </article>`;
+        })
+        .join('')
+    : '<p class="empty">No recurring income or subscriptions yet. Add an expected item to track what is coming up.</p>';
+
+  const content = `<div class="dashboard">
+    <section class="receipt upcoming-list" aria-labelledby="upcoming-heading">
+      <div class="tape-head">
+        <small>02 / Recurring</small>
+        <small>${esc(c)}</small>
+      </div>
+      <h1 id="upcoming-heading">Upcoming</h1>
+      <p class="settings-summary">Current balance: <strong>${formatMoney(balance, c, nf)}</strong> &middot; Today: <time datetime="${esc(todayIso)}">${esc(formatDate(todayIso, df))}</time></p>
+      <p class="upcoming-note">Upcoming items track expected income and subscriptions. They do <strong>not</strong> affect your actual balance or monthly totals until you confirm them.</p>
+      <a class="jump-add" href="#add-recurring">Add recurring item</a>
+      <h2 class="tape-heading">Scheduled items</h2>
+      <div class="recurring-items">${listHtml}</div>
+    </section>
+    <section class="entry" id="add-recurring" aria-labelledby="add-recurring-heading">
+      <small>03 / New rule</small>
+      <h2 id="add-recurring-heading">Add recurring item</h2>
+      ${recurringForm({
+        currency: c,
+        prefix: 'add-recurring',
+        values: isAddError ? formValues : null,
+        error: isAddError ? error : '',
+        fieldErrors: isAddError ? fieldErrors : {},
+      })}
+    </section>
+  </div>`;
 
   return shell({
-    title: `Monee | ${heading}`,
-    route,
+    title: 'Monee | Upcoming',
+    route: '/upcoming',
     hasAccount: true,
+    dueCount,
+    flash,
+    generalError,
     content,
   });
 }
