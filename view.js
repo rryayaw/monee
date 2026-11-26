@@ -174,8 +174,8 @@ export function render(state, opts = {}) {
   if (!account) {
     const isSetupError = Boolean(error && (!formValues || formValues.action === 'setup'));
     const generalError = error && !isSetupError ? error : '';
-    const currencyVal = formValues?.currency ?? 'USD';
-    const amountVal = formValues?.amount ?? '0';
+    const currencyVal = isSetupError ? (formValues?.currency ?? 'USD') : 'USD';
+    const amountVal = isSetupError ? (formValues?.amount ?? '0') : '0';
     const currencyErr = isSetupError ? (fieldErrors.currency ?? '') : '';
     const amountErr = isSetupError ? (fieldErrors.amount ?? '') : '';
     const amountDescribedBy = amountErr
