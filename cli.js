@@ -6,7 +6,7 @@ import { homedir } from 'node:os';
 import { readFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { openLedger, InputError } from './ledger.js';
-import { render, renderPlaceholder, formatMoney, formatSignedMoney } from './view.js';
+import { render, renderPlaceholder, formatMoney, formatSignedMoney, formatAbsMoney } from './view.js';
 
 const base =
   process.platform === 'win32'
@@ -137,7 +137,9 @@ const server = createServer(async (req, res) => {
   try {
     if (req.method === 'GET') {
       const flash = consumeFlash(searchParams.get('flash'));
-      return sendHtml(200, render(ledger.state(), { flash }));
+      const editParam = searchParams.get('edit');
+      const editId = editParam && /^\d+$/.test(editParam) ? Number(editParam) : null;
+      return sendHtml(200, render(ledger.state(), { flash, editId }));
     }
 
     if (req.method === 'POST') {
@@ -153,24 +155,50 @@ const server = createServer(async (req, res) => {
 
       try {
         const result = ledger.save(params);
-        let message;
+        let flashRecord;
         if (result.action === 'setup') {
-          message = `Ledger opened in ${result.currency}. Starting balance: ${formatMoney(result.opening, result.currency)}.`;
+          flashRecord = {
+            kind: 'setup',
+            message: `Ledger opened in ${result.currency}. Starting balance: ${formatMoney(result.opening, result.currency)}.`,
+          };
         } else if (result.action === 'added') {
-          message = `Recorded ${result.kind} ${result.entry.category} (${formatSignedMoney(result.entry.amount, result.currency)}). Current balance: ${formatMoney(result.balance, result.currency)}.`;
-        } else {
-          message = `Updated ${result.kind} ${result.entry.category} (${formatSignedMoney(result.entry.amount, result.currency)}). Current balance: ${formatMoney(result.balance, result.currency)}.`;
+          flashRecord = {
+            kind: 'added',
+            message: `Recorded ${result.kind} ${result.entry.category} (${formatSignedMoney(result.entry.amount, result.currency)}). Current balance: ${formatMoney(result.balance, result.currency)}.`,
+          };
+        } else if (result.action === 'updated') {
+          flashRecord = {
+            kind: 'updated',
+            message: `Updated ${result.kind} ${result.entry.category} (${formatSignedMoney(result.entry.amount, result.currency)}). Current balance: ${formatMoney(result.balance, result.currency)}.`,
+          };
+        } else if (result.action === 'deleted') {
+          flashRecord = {
+            kind: 'deleted',
+            message: `Deleted ${result.kind} ${result.entry.category} (${formatSignedMoney(result.entry.amount, result.currency)}). Current balance: ${formatMoney(result.balance, result.currency)}.`,
+            undoId: result.entry.id,
+            undoLabel: `Undo deleting ${result.entry.category} on ${result.entry.day}, ${result.kind} ${formatAbsMoney(result.entry.amount, result.currency)}`,
+          };
+        } else if (result.action === 'restored') {
+          flashRecord = {
+            kind: 'restored',
+            message: `Restored ${result.kind} ${result.entry.category} (${formatSignedMoney(result.entry.amount, result.currency)}). Current balance: ${formatMoney(result.balance, result.currency)}.`,
+          };
         }
-        const token = createFlash({ kind: result.action, message });
+        const token = createFlash(flashRecord);
         return redirect(`/?flash=${token}`);
       } catch (e) {
         if (!(e instanceof InputError)) throw e;
+        const editId =
+          formValues.action === 'entry' && formValues.id && /^\d+$/.test(formValues.id)
+            ? Number(formValues.id)
+            : null;
         return sendHtml(
           400,
           render(ledger.state(), {
             error: e.message,
             fieldErrors: e.fields,
             formValues,
+            editId,
           }),
         );
       }

@@ -55,6 +55,11 @@ function failFields(fields) {
   throw new InputError(summary, fields);
 }
 
+function parsePositiveId(raw) {
+  const id = Number(raw);
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
 export function openLedger(dir) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(join(dir, 'ledger.db'));
@@ -68,13 +73,24 @@ export function openLedger(dir) {
       id INTEGER PRIMARY KEY,
       day TEXT NOT NULL,
       category TEXT NOT NULL,
-      amount INTEGER NOT NULL
+      amount INTEGER NOT NULL,
+      deleted_at TEXT DEFAULT NULL
     );
   `);
 
+  // Additive migration for legacy databases created before deleted_at existed
+  const entryColumns = db.prepare('PRAGMA table_info(entries)').all();
+  if (!entryColumns.some((col) => col.name === 'deleted_at')) {
+    db.exec('ALTER TABLE entries ADD COLUMN deleted_at TEXT DEFAULT NULL');
+  }
+
   const getAccount = () => db.prepare('SELECT id, currency, opening FROM account WHERE id = 1').get();
   const getActiveRows = () =>
-    db.prepare('SELECT id, day, category, amount FROM entries ORDER BY day DESC, id DESC').all();
+    db
+      .prepare(
+        'SELECT id, day, category, amount FROM entries WHERE deleted_at IS NULL ORDER BY day DESC, id DESC',
+      )
+      .all();
 
   function computeSummary(account, rows) {
     if (!account) return { balance: 0, monthIncome: 0, monthExpense: 0 };
@@ -139,6 +155,55 @@ export function openLedger(dir) {
         throw new InputError('Create your ledger before recording transactions.');
       }
 
+      if (f.action === 'delete') {
+        const id = parsePositiveId(f.id);
+        if (!id) throw new InputError('Transaction not found.');
+        const existing = db
+          .prepare('SELECT id, day, category, amount FROM entries WHERE id = ? AND deleted_at IS NULL')
+          .get(id);
+        if (!existing) throw new InputError('Transaction not found or already deleted.');
+
+        const deletedAt = new Date().toISOString();
+        const res = db
+          .prepare('UPDATE entries SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL')
+          .run(deletedAt, id);
+        if (!res.changes) throw new InputError('Transaction not found or already deleted.');
+
+        const { balance } = computeSummary(account, getActiveRows());
+        return {
+          action: 'deleted',
+          entry: existing,
+          kind: existing.amount > 0 ? 'income' : 'expense',
+          currency: account.currency,
+          balance,
+        };
+      }
+
+      if (f.action === 'undo') {
+        const id = parsePositiveId(f.id);
+        if (!id) throw new InputError('Transaction could not be restored.');
+        const deleted = db
+          .prepare(
+            'SELECT id, day, category, amount FROM entries WHERE id = ? AND deleted_at IS NOT NULL',
+          )
+          .get(id);
+        if (!deleted) throw new InputError('Transaction could not be restored.');
+
+        const res = db
+          .prepare('UPDATE entries SET deleted_at = NULL WHERE id = ? AND deleted_at IS NOT NULL')
+          .run(id);
+        if (!res.changes) throw new InputError('Transaction could not be restored.');
+
+        const { balance } = computeSummary(account, getActiveRows());
+        return {
+          action: 'restored',
+          entry: deleted,
+          kind: deleted.amount > 0 ? 'income' : 'expense',
+          currency: account.currency,
+          balance,
+        };
+      }
+
       if (f.action !== 'entry') {
         throw new InputError('Refresh your ledger and try again.');
       }
@@ -180,12 +245,12 @@ export function openLedger(dir) {
           .run(day, category, signed);
         entryId = Number(res.lastInsertRowid);
       } else {
-        const id = Number(f.id);
-        if (!Number.isInteger(id) || id <= 0) {
-          throw new InputError('Transaction not found.');
-        }
+        const id = parsePositiveId(f.id);
+        if (!id) throw new InputError('Transaction not found.');
         const res = db
-          .prepare('UPDATE entries SET day = ?, category = ?, amount = ? WHERE id = ?')
+          .prepare(
+            'UPDATE entries SET day = ?, category = ?, amount = ? WHERE id = ? AND deleted_at IS NULL',
+          )
           .run(day, category, signed, id);
         if (!res.changes) {
           throw new InputError('Transaction not found.');

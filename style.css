@@ -322,22 +322,40 @@ h2 {
   overflow-wrap: anywhere;
 }
 
-summary {
+.row-action {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  padding: 8px 4px;
-  cursor: pointer;
+  padding: 6px 10px;
+  margin-top: 6px;
   font-size: 13px;
   font-weight: 700;
-}
-
-summary:hover {
+  color: var(--ink);
   text-decoration: underline;
+  border: 1px solid transparent;
 }
 
-details form {
-  margin: 8px 0 12px;
+.row-action:hover {
+  border-color: var(--ink);
+  background: var(--desk);
+}
+
+.transaction.is-editing {
+  background: var(--desk);
+  padding: 14px 12px;
+  border: 1px solid var(--ink);
+}
+
+.editor {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--ink);
+}
+
+.editor-title {
+  font: 800 18px/1.1 var(--headline);
+  letter-spacing: -0.01em;
+  margin-bottom: 10px;
 }
 
 .empty {
@@ -354,6 +372,35 @@ form {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+}
+
+.delete-form,
+.undo-form {
+  display: block;
+}
+
+.delete-form {
+  margin-top: 10px;
+}
+
+.delete-form button {
+  width: 100%;
+}
+
+.undo-form button {
+  padding-inline: 16px;
+}
+
+.form-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.form-actions > button,
+.form-actions > .btn {
+  flex: 1 1 130px;
 }
 
 .field {
@@ -431,6 +478,27 @@ form > button:not([type]) {
 button:hover,
 .btn:hover {
   background: #43433d;
+}
+
+.btn-secondary {
+  background: var(--paper);
+  color: var(--ink);
+  border-color: var(--ink);
+}
+
+.btn-secondary:hover {
+  background: var(--desk);
+}
+
+.btn-danger {
+  background: var(--paper);
+  color: var(--focus);
+  border-color: var(--focus);
+}
+
+.btn-danger:hover {
+  background: var(--focus);
+  color: var(--paper);
 }
 
 button:active,

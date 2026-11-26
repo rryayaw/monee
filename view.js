@@ -46,8 +46,16 @@ function shell({ title, route, hasAccount, flash = null, generalError = '', cont
       </nav>`
     : '';
 
+  const undoForm = flash?.undoId
+    ? `<form class="undo-form" method="post" action="/">
+        <input type="hidden" name="action" value="undo">
+        <input type="hidden" name="id" value="${esc(flash.undoId)}">
+        <button type="submit" class="btn-secondary"${flash.undoLabel ? ` aria-label="${esc(flash.undoLabel)}"` : ''}>Undo</button>
+      </form>`
+    : '';
+
   const notice = flash
-    ? `<div class="notice" role="status"><p>${esc(flash.message)}</p></div>`
+    ? `<div class="notice" role="status"><p>${esc(flash.message)}</p>${undoForm}</div>`
     : '';
 
   const alert = generalError
@@ -92,7 +100,13 @@ function fieldErrorHtml(id, message) {
 
 function entryForm({ currency, prefix, row = null, values = null, error = '', fieldErrors = {} }) {
   const p = digits.get(currency) ?? 2;
-  const kindVal = values ? String(values.kind ?? 'expense') : row ? (row.amount > 0 ? 'income' : 'expense') : 'expense';
+  const kindVal = values
+    ? String(values.kind ?? 'expense')
+    : row
+      ? row.amount > 0
+        ? 'income'
+        : 'expense'
+      : 'expense';
   const amountVal = values
     ? String(values.amount ?? '')
     : row
@@ -114,6 +128,12 @@ function entryForm({ currency, prefix, row = null, values = null, error = '', fi
   const dayErr = fieldErrors.day ?? '';
 
   const alertHtml = error ? `<div class="alert" role="alert"><p>${esc(error)}</p></div>` : '';
+  const actionsHtml = row
+    ? `<div class="form-actions">
+        <button type="submit">Save changes</button>
+        <a class="btn btn-secondary" href="/#entry-${esc(row.id)}">Cancel</a>
+      </div>`
+    : '<button type="submit">Add transaction</button>';
 
   return `${alertHtml}
   <form method="post" action="/">
@@ -142,12 +162,12 @@ function entryForm({ currency, prefix, row = null, values = null, error = '', fi
       <input id="${dayId}" type="date" name="day" value="${esc(dayVal)}" max="${today()}"${dayErr ? ` aria-invalid="true" aria-describedby="${dayId}-error"` : ''} required>
       ${fieldErrorHtml(`${dayId}-error`, dayErr)}
     </div>
-    <button type="submit">${row ? 'Save changes' : 'Add transaction'}</button>
+    ${actionsHtml}
   </form>`;
 }
 
 export function render(state, opts = {}) {
-  const { error = '', fieldErrors = {}, formValues = null, flash = null } =
+  const { error = '', fieldErrors = {}, formValues = null, flash = null, editId = null } =
     typeof opts === 'string' ? { error: opts } : opts;
   const { account, rows, balance, monthIncome, monthExpense } = state;
 
@@ -200,11 +220,14 @@ export function render(state, opts = {}) {
   const monthLabel = new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
   const isAddError = Boolean(error && formValues?.action === 'entry' && !formValues?.id);
   const failedEditId =
-    error && formValues?.action === 'entry' && formValues?.id ? String(formValues.id) : null;
-  const generalError =
-    error && !isAddError && !(failedEditId && rows.some((r) => String(r.id) === failedEditId))
-      ? error
-      : '';
+    error && formValues?.action === 'entry' && formValues?.id ? Number(formValues.id) : null;
+  const hasFailedEditRow = failedEditId !== null && rows.some((r) => r.id === failedEditId);
+  const activeEditId = hasFailedEditRow
+    ? failedEditId
+    : editId !== null && rows.some((r) => r.id === editId)
+      ? editId
+      : null;
+  const generalError = error && !isAddError && !hasFailedEditRow ? error : '';
 
   const historyHtml = rows.length
     ? rows
@@ -212,8 +235,30 @@ export function render(state, opts = {}) {
           const isIncome = r.amount > 0;
           const kind = isIncome ? 'income' : 'expense';
           const kindLabel = isIncome ? 'Income' : 'Expense';
-          const isThisEditError = failedEditId === String(r.id);
-          return `<article class="transaction" id="entry-${esc(r.id)}">
+          const rowContext = `${r.category} on ${r.day}, ${kind} ${formatAbsMoney(r.amount, c)}`;
+          const isEditing = activeEditId === r.id;
+          const isThisEditError = hasFailedEditRow && failedEditId === r.id;
+
+          const controlsHtml = isEditing
+            ? `<div class="editor">
+                <h3 class="editor-title">Edit transaction</h3>
+                ${entryForm({
+                  currency: c,
+                  prefix: `edit-${r.id}`,
+                  row: r,
+                  values: isThisEditError ? formValues : null,
+                  error: isThisEditError ? error : '',
+                  fieldErrors: isThisEditError ? fieldErrors : {},
+                })}
+                <form class="delete-form" method="post" action="/">
+                  <input type="hidden" name="action" value="delete">
+                  <input type="hidden" name="id" value="${esc(r.id)}">
+                  <button type="submit" class="btn-danger" aria-label="Delete ${esc(rowContext)}">Delete</button>
+                </form>
+              </div>`
+            : `<a class="row-action" href="/?edit=${esc(r.id)}#entry-${esc(r.id)}" aria-label="Edit ${esc(rowContext)}">Edit</a>`;
+
+          return `<article class="transaction${isEditing ? ' is-editing' : ''}" id="entry-${esc(r.id)}">
             <div class="line">
               <div>
                 <div class="entry-meta">
@@ -224,17 +269,7 @@ export function render(state, opts = {}) {
               </div>
               <b class="amount">${formatSignedMoney(r.amount, c)}</b>
             </div>
-            <details${isThisEditError ? ' open' : ''}>
-              <summary>Edit transaction</summary>
-              ${entryForm({
-                currency: c,
-                prefix: `edit-${r.id}`,
-                row: r,
-                values: isThisEditError ? formValues : null,
-                error: isThisEditError ? error : '',
-                fieldErrors: isThisEditError ? fieldErrors : {},
-              })}
-            </details>
+            ${controlsHtml}
           </article>`;
         })
         .join('')
