@@ -6,7 +6,8 @@ import { once } from 'node:events';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { today } from './ledger.js';
+import { DatabaseSync } from 'node:sqlite';
+import { openLedger, today } from './ledger.js';
 
 function startServer(dir) {
   const child = spawn(process.execPath, ['cli.js', '--no-browser'], {
@@ -270,3 +271,214 @@ test('Milestone 1: onboarding, security headers, accessible core loop, and flash
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('Milestone 2: server-driven edit, cancel, validation, soft-delete, and undo across restarts', { timeout: 15000 }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'monee-m2-test-'));
+  let srv;
+  try {
+    srv = await startServer(dir);
+    const get = (path = '/') => fetch(`${srv.url}${path}`, { redirect: 'manual' });
+    const post = (fields) =>
+      fetch(srv.url, {
+        method: 'POST',
+        headers: { Origin: srv.url },
+        body: new URLSearchParams(fields),
+        redirect: 'manual',
+      });
+
+    const d = today();
+    assert.equal((await post({ action: 'setup', currency: 'USD', amount: '10.00' })).status, 303);
+    assert.equal(
+      (await post({ action: 'entry', kind: 'income', day: d, category: 'Allowance', amount: '100.00' }))
+        .status,
+      303,
+    );
+    assert.equal(
+      (await post({ action: 'entry', kind: 'expense', day: d, category: 'Lunch', amount: '7.35' }))
+        .status,
+      303,
+    );
+
+    // Home list uses server-driven edit links with unique transaction-specific accessible names (no <details>)
+    const homeHtml = await (await get('/')).text();
+    assert.doesNotMatch(homeHtml, /<details\b/);
+    assert.doesNotMatch(homeHtml, /<summary\b/);
+    assert.match(
+      homeHtml,
+      new RegExp(
+        `<a class="row-action" href="/\\?edit=1#entry-1" aria-label="Edit Allowance on ${d}, income USD 100\\.00">Edit</a>`,
+      ),
+    );
+    assert.match(
+      homeHtml,
+      new RegExp(
+        `<a class="row-action" href="/\\?edit=2#entry-2" aria-label="Edit Lunch on ${d}, expense USD 7\\.35">Edit</a>`,
+      ),
+    );
+
+    // Opening /?edit=2 renders pre-populated editor with Save changes, Cancel, and separate Delete form
+    const editHtml = await (await get('/?edit=2')).text();
+    assertLandmarksAndHeadings(editHtml, { expectNav: true });
+    assert.match(editHtml, /<article class="transaction is-editing" id="entry-2">/);
+    assert.match(editHtml, /id="edit-2-amount"[^>]*value="7\.35"/);
+    assert.match(editHtml, /id="edit-2-category"[^>]*value="Lunch"/);
+    assert.match(editHtml, /<button type="submit">Save changes<\/button>/);
+    assert.match(editHtml, /<a class="btn btn-secondary" href="\/#entry-2">Cancel<\/a>/);
+    assert.match(
+      editHtml,
+      new RegExp(
+        `<form class="delete-form" method="post" action="/">[\\s\\S]*?<input type="hidden" name="action" value="delete">[\\s\\S]*?<input type="hidden" name="id" value="2">[\\s\\S]*?aria-label="Delete Lunch on ${d}, expense USD 7\\.35">Delete</button>`,
+      ),
+    );
+    // Delete form must be separate from edit form (edit form closes before delete form opens)
+    const editFormCloseIdx = editHtml.indexOf('</form>', editHtml.indexOf('id="edit-2-kind"'));
+    const deleteFormIdx = editHtml.indexOf('<form class="delete-form"');
+    assert.ok(editFormCloseIdx > 0 && deleteFormIdx > editFormCloseIdx, 'delete form is separate from edit form');
+
+    // Cancel closes cleanly with zero side effects
+    const canceledHtml = await (await get('/')).text();
+    assert.doesNotMatch(canceledHtml, /class="editor"/);
+    assert.match(canceledHtml, /<h1>USD 102\.65<\/h1>/);
+    assert.match(canceledHtml, /Expenses USD 7\.35/);
+
+    // Invalid edit keeps editor open, preserves submitted values, and shows inline errors inside editor
+    const badEdit = await post({
+      action: 'entry',
+      id: '2',
+      kind: 'income',
+      amount: '0',
+      category: 'Coffee',
+      day: '2099-01-01',
+    });
+    assert.equal(badEdit.status, 400);
+    const badEditHtml = await badEdit.text();
+    const editorStart = badEditHtml.indexOf('<div class="editor">');
+    const addSectionStart = badEditHtml.indexOf('<section class="entry" id="add-entry"');
+    assert.ok(editorStart > 0 && addSectionStart > editorStart);
+    const editorSlice = badEditHtml.slice(editorStart, addSectionStart);
+    assert.match(editorSlice, /role="alert"/);
+    assert.match(editorSlice, /<option value="income" selected>Income<\/option>/);
+    assert.match(editorSlice, /id="edit-2-amount"[^>]*value="0"[^>]*aria-invalid="true"/);
+    assert.match(editorSlice, /id="edit-2-amount-error"/);
+    assert.match(editorSlice, /id="edit-2-category"[^>]*value="Coffee"/);
+    assert.match(editorSlice, /id="edit-2-day"[^>]*value="2099-01-01"[^>]*aria-invalid="true"/);
+    assert.match(editorSlice, /id="edit-2-day-error"/);
+
+    // Valid edit persists across restart
+    const okEdit = await post({
+      action: 'entry',
+      id: '2',
+      kind: 'expense',
+      amount: '8.35',
+      category: 'Lunch',
+      day: d,
+    });
+    assert.equal(okEdit.status, 303);
+
+    await srv.stop();
+    srv = await startServer(dir);
+    const afterEditRestart = await (await get('/')).text();
+    assert.match(afterEditRestart, /<h1>USD 101\.65<\/h1>/);
+    assert.match(afterEditRestart, /Expenses USD 8\.35/);
+
+    // Soft-delete removes entry from tape, balance, and monthly totals, and shows Undo form in role="status"
+    const delRes = await post({ action: 'delete', id: '2' });
+    assert.equal(delRes.status, 303);
+    const delFlashHtml = await (await get(delRes.headers.get('location'))).text();
+    assert.match(
+      delFlashHtml,
+      /<div class="notice" role="status"><p>Deleted expense Lunch \(-USD 8\.35\)\. Current balance: USD 110\.00\.<\/p><form class="undo-form" method="post" action="\/">[\s\S]*?<input type="hidden" name="action" value="undo">[\s\S]*?<input type="hidden" name="id" value="2">[\s\S]*?>Undo<\/button>\s*<\/form><\/div>/,
+    );
+    assert.match(delFlashHtml, /<h1>USD 110\.00<\/h1>/);
+    assert.match(delFlashHtml, /Income USD 100\.00/);
+    assert.match(delFlashHtml, /Expenses USD 0\.00/);
+    assert.doesNotMatch(delFlashHtml, /id="entry-2"/);
+
+    // Deleting or editing an already soft-deleted entry fails with 400
+    assert.equal((await post({ action: 'delete', id: '2' })).status, 400);
+    assert.equal(
+      (await post({ action: 'entry', id: '2', kind: 'expense', amount: '5.00', category: 'Lunch', day: d }))
+        .status,
+      400,
+    );
+
+    // Soft-delete persists across restart before Undo
+    await srv.stop();
+    srv = await startServer(dir);
+    const deletedPersistedHtml = await (await get('/')).text();
+    assert.match(deletedPersistedHtml, /<h1>USD 110\.00<\/h1>/);
+    assert.match(deletedPersistedHtml, /Expenses USD 0\.00/);
+    assert.doesNotMatch(deletedPersistedHtml, /id="entry-2"/);
+
+    // Undo restores exact entry, balance, and monthly totals, and survives restart
+    const undoRes = await post({ action: 'undo', id: '2' });
+    assert.equal(undoRes.status, 303);
+    const undoFlashHtml = await (await get(undoRes.headers.get('location'))).text();
+    assert.match(
+      undoFlashHtml,
+      /<div class="notice" role="status"><p>Restored expense Lunch \(-USD 8\.35\)\. Current balance: USD 101\.65\.<\/p><\/div>/,
+    );
+    assert.match(undoFlashHtml, /<h1>USD 101\.65<\/h1>/);
+    assert.match(undoFlashHtml, /Income USD 100\.00/);
+    assert.match(undoFlashHtml, /Expenses USD 8\.35/);
+    assert.match(undoFlashHtml, /id="entry-2"/);
+
+    // Undoing an already active entry fails with 400
+    assert.equal((await post({ action: 'undo', id: '2' })).status, 400);
+
+    await srv.stop();
+    srv = await startServer(dir);
+    const restoredPersistedHtml = await (await get('/')).text();
+    assert.match(restoredPersistedHtml, /<h1>USD 101\.65<\/h1>/);
+    assert.match(restoredPersistedHtml, /Income USD 100\.00/);
+    assert.match(restoredPersistedHtml, /Expenses USD 8\.35/);
+    assert.match(restoredPersistedHtml, /id="entry-2"/);
+  } finally {
+    if (srv) await srv.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Milestone 2: additive migration upgrades legacy DB without deleted_at column', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'monee-m2-legacy-'));
+  const dbPath = join(dir, 'ledger.db');
+  const d = today();
+  try {
+    // Create legacy database without deleted_at column
+    const legacyDb = new DatabaseSync(dbPath);
+    legacyDb.exec(`
+      CREATE TABLE account (id INTEGER PRIMARY KEY CHECK (id = 1), currency TEXT NOT NULL, opening INTEGER NOT NULL);
+      CREATE TABLE entries (id INTEGER PRIMARY KEY, day TEXT NOT NULL, category TEXT NOT NULL, amount INTEGER NOT NULL);
+    `);
+    legacyDb.prepare('INSERT INTO account VALUES (1, ?, ?)').run('USD', 5000);
+    legacyDb.prepare('INSERT INTO entries (day, category, amount) VALUES (?, ?, ?)').run(d, 'Coffee', -450);
+    legacyDb.close();
+
+    // Opening with openLedger upgrades schema cleanly without data loss
+    const ledger = openLedger(dir);
+    try {
+      const s1 = ledger.state();
+      assert.equal(s1.account.currency, 'USD');
+      assert.equal(s1.account.opening, 5000);
+      assert.equal(s1.balance, 4550);
+      assert.equal(s1.rows.length, 1);
+      assert.equal(s1.rows[0].category, 'Coffee');
+
+      // Soft-delete and undo work on migrated legacy entry
+      const del = ledger.save({ action: 'delete', id: String(s1.rows[0].id) });
+      assert.equal(del.action, 'deleted');
+      assert.equal(del.balance, 5000);
+      assert.equal(ledger.state().rows.length, 0);
+
+      const restored = ledger.save({ action: 'undo', id: String(s1.rows[0].id) });
+      assert.equal(restored.action, 'restored');
+      assert.equal(restored.balance, 4550);
+      assert.equal(ledger.state().rows.length, 1);
+    } finally {
+      ledger.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
