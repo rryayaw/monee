@@ -7,7 +7,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { openLedger, today } from './ledger.js';
+import { openLedger, today, csvSafeTextCell } from './ledger.js';
 
 function startServer(dir) {
   const child = spawn(process.execPath, ['cli.js', '--no-browser'], {
@@ -702,4 +702,502 @@ test('Milestone 3: personal settings, display preferences, safe opening balance,
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('Milestone 4: recurring table schema and csvSafeTextCell formula neutralization', () => {
+  // Formula-injection neutralization (raw and leading-whitespace) + RFC 4180 quoting
+  assert.equal(csvSafeTextCell('Lunch'), 'Lunch');
+  assert.equal(csvSafeTextCell('=SUM(A1)'), "'=SUM(A1)");
+  assert.equal(csvSafeTextCell('+cmd'), "'+cmd");
+  assert.equal(csvSafeTextCell('-1+1'), "'-1+1");
+  assert.equal(csvSafeTextCell('@evil'), "'@evil");
+  assert.equal(csvSafeTextCell('  =1+1'), "'  =1+1");
+  assert.equal(csvSafeTextCell('\t=1+1'), "'\t=1+1");
+  assert.equal(csvSafeTextCell('\r=1+1'), '"\'\r=1+1"');
+  assert.equal(csvSafeTextCell('  +2+2'), "'  +2+2");
+  assert.equal(csvSafeTextCell('=SUM(1,2)'), '"\'=SUM(1,2)"');
+  assert.equal(csvSafeTextCell('Coffee, "Large"'), '"Coffee, ""Large"""');
+  assert.equal(csvSafeTextCell('Line 1\nLine 2'), '"Line 1\nLine 2"');
+
+  // Verify recurring table schema created on startup
+  const dir = mkdtempSync(join(tmpdir(), 'monee-m4-schema-'));
+  try {
+    const ledger = openLedger(dir);
+    ledger.close();
+
+    const db = new DatabaseSync(join(dir, 'ledger.db'));
+    try {
+      const cols = db
+        .prepare('PRAGMA table_info(recurring)')
+        .all()
+        .map((c) => c.name);
+      assert.deepEqual(cols, [
+        'id',
+        'title',
+        'kind',
+        'amount',
+        'cadence',
+        'anchor_day',
+        'next_day',
+        'active',
+      ]);
+
+      // Valid insert works
+      db.prepare(
+        'INSERT INTO recurring (title, kind, amount, cadence, anchor_day, next_day, active) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      ).run('Rent', 'expense', 120000, 'monthly', 1, '2026-12-01', 1);
+
+      // CHECK constraints reject invalid kind, amount <= 0, cadence, anchor_day, active
+      assert.throws(() =>
+        db
+          .prepare(
+            'INSERT INTO recurring (title, kind, amount, cadence, anchor_day, next_day, active) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          )
+          .run('BadKind', 'transfer', 100, 'monthly', 1, '2026-12-01', 1),
+      );
+      assert.throws(() =>
+        db
+          .prepare(
+            'INSERT INTO recurring (title, kind, amount, cadence, anchor_day, next_day, active) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          )
+          .run('ZeroAmt', 'expense', 0, 'monthly', 1, '2026-12-01', 1),
+      );
+      assert.throws(() =>
+        db
+          .prepare(
+            'INSERT INTO recurring (title, kind, amount, cadence, anchor_day, next_day, active) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          )
+          .run('BadCadence', 'expense', 100, 'daily', 1, '2026-12-01', 1),
+      );
+      assert.throws(() =>
+        db
+          .prepare(
+            'INSERT INTO recurring (title, kind, amount, cadence, anchor_day, next_day, active) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          )
+          .run('BadAnchor', 'expense', 100, 'monthly', 32, '2026-12-01', 1),
+      );
+      assert.throws(() =>
+        db
+          .prepare(
+            'INSERT INTO recurring (title, kind, amount, cadence, anchor_day, next_day, active) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          )
+          .run('BadActive', 'expense', 100, 'monthly', 1, '2026-12-01', 2),
+      );
+    } finally {
+      db.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Milestone 4: JSON backup, atomic restore (file upload + paste fallback), and safe CSV export', { timeout: 25000 }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'monee-m4-test-'));
+  let srv;
+
+  function buildMultipart(boundary, parts) {
+    const chunks = [];
+    for (const part of parts) {
+      chunks.push(Buffer.from(`--${boundary}\r\n`, 'utf8'));
+      if (part.filename !== undefined) {
+        chunks.push(
+          Buffer.from(
+            `Content-Disposition: form-data; name="${part.name}"; filename="${part.filename}"\r\nContent-Type: ${part.contentType ?? 'application/json'}\r\n\r\n`,
+            'utf8',
+          ),
+        );
+      } else {
+        chunks.push(Buffer.from(`Content-Disposition: form-data; name="${part.name}"\r\n\r\n`, 'utf8'));
+      }
+      chunks.push(Buffer.isBuffer(part.value) ? part.value : Buffer.from(String(part.value), 'utf8'));
+      chunks.push(Buffer.from('\r\n', 'utf8'));
+    }
+    chunks.push(Buffer.from(`--${boundary}--\r\n`, 'utf8'));
+    return Buffer.concat(chunks);
+  }
+
+  try {
+    srv = await startServer(dir);
+    const get = (path = '/') => fetch(`${srv.url}${path}`, { redirect: 'manual' });
+    const postForm = (path, fields, origin = srv.url) =>
+      fetch(`${srv.url}${path}`, {
+        method: 'POST',
+        headers: { Origin: origin },
+        body: new URLSearchParams(fields),
+        redirect: 'manual',
+      });
+    const postMultipart = (path, boundary, body, origin = srv.url) =>
+      rawRequest({
+        port: srv.port,
+        method: 'POST',
+        path,
+        headers: {
+          Host: `127.0.0.1:${srv.port}`,
+          Origin: origin,
+          'Content-Type': `multipart/form-data; boundary=${boundary}`,
+          'Content-Length': body.length,
+        },
+        body,
+      });
+
+    // 1. Pre-setup: /backup.json and /export.csv return 404
+    const preBackup = await get('/backup.json');
+    assert.equal(preBackup.status, 404);
+    assert.equal(preBackup.headers.get('cache-control'), 'no-store');
+    assert.equal(preBackup.headers.get('x-content-type-options'), 'nosniff');
+
+    const preCsv = await get('/export.csv');
+    assert.equal(preCsv.status, 404);
+    assert.equal(preCsv.headers.get('cache-control'), 'no-store');
+    assert.equal(preCsv.headers.get('x-content-type-options'), 'nosniff');
+
+    // 2. Setup account + entries (including special chars, formula payloads, and one soft-deleted row)
+    const d = today();
+    assert.equal((await postForm('/', { action: 'setup', currency: 'USD', amount: '100.00' })).status, 303);
+    assert.equal(
+      (await postForm('/settings', { action: 'preferences', number_format: 'eu', date_format: 'dmy' })).status,
+      303,
+    );
+
+    const seedEntries = [
+      { kind: 'income', day: d, category: 'Allowance', amount: '100.00' },
+      { kind: 'expense', day: d, category: 'Coffee, "Large"', amount: '7.35' },
+      { kind: 'expense', day: d, category: '=SUM(A1)', amount: '1.00' },
+      { kind: 'expense', day: d, category: '+cmd', amount: '2.00' },
+      { kind: 'expense', day: d, category: '-1+1', amount: '3.00' },
+      { kind: 'expense', day: d, category: '@evil', amount: '4.00' },
+      { kind: 'expense', day: d, category: 'Deleted Row', amount: '50.00' },
+    ];
+    for (const item of seedEntries) {
+      assert.equal((await postForm('/', { action: 'entry', ...item })).status, 303);
+    }
+    // Soft-delete entry #7 ("Deleted Row")
+    assert.equal((await postForm('/', { action: 'delete', id: '7' })).status, 303);
+
+    // Insert a whitespace-prefixed formula entry and recurring rules directly into SQLite
+    const directDb = new DatabaseSync(join(dir, 'ledger.db'));
+    try {
+      directDb
+        .prepare('INSERT INTO entries (day, category, amount, deleted_at) VALUES (?, ?, ?, NULL)')
+        .run(d, '  =1+1', -500);
+      directDb
+        .prepare(
+          'INSERT INTO recurring (title, kind, amount, cadence, anchor_day, next_day, active) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        )
+        .run('Rent', 'expense', 120000, 'monthly', 1, '2026-12-01', 1);
+      directDb
+        .prepare(
+          'INSERT INTO recurring (title, kind, amount, cadence, anchor_day, next_day, active) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        )
+        .run('Side Gig', 'income', 25000, 'biweekly', 15, '2026-12-15', 0);
+    } finally {
+      directDb.close();
+    }
+
+    // 3. Verify /settings Data & Backup UI accessibility & landmarks
+    const settingsHtml = await (await get('/settings')).text();
+    assertLandmarksAndHeadings(settingsHtml, { expectNav: true });
+    assert.match(settingsHtml, /<h2 id="backup-heading">Data &amp; backup<\/h2>/);
+    assert.match(settingsHtml, /href="\/backup\.json"/);
+    assert.match(settingsHtml, /href="\/export\.csv"/);
+    assert.match(settingsHtml, /enctype="multipart\/form-data"/);
+    assert.match(settingsHtml, /id="restore-file"[^>]*type="file"[^>]*name="backup"[^>]*accept="\.json,application\/json"/);
+    assert.match(settingsHtml, /<textarea id="restore-json" name="backup_json"/);
+    assert.match(settingsHtml, /Warning:/i);
+
+    // 4. Verify GET /backup.json schema, headers, settings, recurring, and exclusion of soft-deleted rows
+    const backupRes = await get('/backup.json');
+    assert.equal(backupRes.status, 200);
+    assert.equal(backupRes.headers.get('content-type'), 'application/json; charset=utf-8');
+    assert.equal(
+      backupRes.headers.get('content-disposition'),
+      `attachment; filename="monee-backup-${d}.json"`,
+    );
+    const backupText = await backupRes.text();
+    const backupObj = JSON.parse(backupText);
+
+    assert.equal(backupObj.format, 'monee-backup');
+    assert.equal(backupObj.version, 1);
+    assert.ok(!Number.isNaN(Date.parse(backupObj.exported_at)), 'exported_at is valid ISO date');
+    assert.deepEqual(backupObj.account, { currency: 'USD', opening: 10000 });
+    assert.deepEqual(backupObj.settings, { number_format: 'eu', date_format: 'dmy' });
+    assert.equal(backupObj.entries.length, 7);
+    assert.ok(!backupObj.entries.some((e) => e.category === 'Deleted Row'), 'soft-deleted row excluded');
+    assert.deepEqual(backupObj.recurring, [
+      {
+        id: 1,
+        title: 'Rent',
+        kind: 'expense',
+        amount: 120000,
+        cadence: 'monthly',
+        anchor_day: 1,
+        next_day: '2026-12-01',
+        active: true,
+      },
+      {
+        id: 2,
+        title: 'Side Gig',
+        kind: 'income',
+        amount: 25000,
+        cadence: 'biweekly',
+        anchor_day: 15,
+        next_day: '2026-12-15',
+        active: false,
+      },
+    ]);
+
+    // 5. Verify GET /export.csv RFC 4180 escaping, CRLF endings, canonical dot decimals despite EU prefs, and formula neutralization
+    const csvRes = await get('/export.csv');
+    assert.equal(csvRes.status, 200);
+    assert.equal(csvRes.headers.get('content-type'), 'text/csv; charset=utf-8');
+    assert.equal(
+      csvRes.headers.get('content-disposition'),
+      `attachment; filename="monee-transactions-${d}.csv"`,
+    );
+    const csvText = await csvRes.text();
+    assert.ok(csvText.endsWith('\r\n'), 'CSV uses CRLF endings');
+    const csvLines = csvText.slice(0, -2).split('\r\n');
+    assert.equal(csvLines[0], 'date,type,category,amount,currency');
+    assert.equal(csvLines.length, 8); // header + 7 active entries (soft-deleted excluded)
+    assert.doesNotMatch(csvText, /Deleted Row/);
+    // ORDER BY day DESC, id DESC -> newest id first
+    assert.equal(csvLines[1], `${d},expense,'  =1+1,-5.00,USD`);
+    assert.equal(csvLines[2], `${d},expense,'@evil,-4.00,USD`);
+    assert.equal(csvLines[3], `${d},expense,'-1+1,-3.00,USD`);
+    assert.equal(csvLines[4], `${d},expense,'+cmd,-2.00,USD`);
+    assert.equal(csvLines[5], `${d},expense,'=SUM(A1),-1.00,USD`);
+    assert.equal(csvLines[6], `${d},expense,"Coffee, ""Large""",-7.35,USD`);
+    assert.equal(csvLines[7], `${d},income,Allowance,100.00,USD`);
+
+    // 6. Invalid / oversized restore payloads return 413/400 and leave existing DB 100% untouched
+    const assertStateUnchanged = async () => {
+      const current = await (await get('/backup.json')).json();
+      assert.deepEqual(current.account, backupObj.account);
+      assert.deepEqual(current.settings, backupObj.settings);
+      assert.deepEqual(current.entries, backupObj.entries);
+      assert.deepEqual(current.recurring, backupObj.recurring);
+    };
+
+    // > 1 MiB multipart returns 413
+    const bigBoundary = '----MoneeBigBoundary';
+    const oversizedMultipart = buildMultipart(bigBoundary, [
+      { name: 'action', value: 'restore' },
+      { name: 'backup', filename: 'big.json', value: Buffer.alloc(1048600, 0x61) },
+    ]);
+    const bigMpRes = await postMultipart('/settings', bigBoundary, oversizedMultipart);
+    assert.equal(bigMpRes.status, 413);
+    await assertStateUnchanged();
+
+    // > 1 MiB urlencoded restore returns 413
+    const oversizedUrlEncoded = Buffer.from(`action=restore&backup_json=${'a'.repeat(1048600)}`);
+    const bigFormRes = await rawRequest({
+      port: srv.port,
+      method: 'POST',
+      path: '/settings',
+      headers: {
+        Host: `127.0.0.1:${srv.port}`,
+        Origin: srv.url,
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'Content-Length': oversizedUrlEncoded.length,
+      },
+      body: oversizedUrlEncoded,
+    });
+    assert.equal(bigFormRes.status, 413);
+    await assertStateUnchanged();
+
+    // Empty file upload returns 400 with inline aria-invalid on #restore-file
+    const emptyBoundary = '----MoneeEmptyBoundary';
+    const emptyUpload = buildMultipart(emptyBoundary, [
+      { name: 'action', value: 'restore' },
+      { name: 'backup', filename: 'empty.json', value: '' },
+    ]);
+    const emptyUploadRes = await postMultipart('/settings', emptyBoundary, emptyUpload);
+    assert.equal(emptyUploadRes.status, 400);
+    assert.match(emptyUploadRes.body, /role="alert"/);
+    assert.match(emptyUploadRes.body, /id="restore-file"[^>]*aria-invalid="true"[^>]*aria-describedby="restore-file-error"/);
+    assert.match(emptyUploadRes.body, /id="restore-file-error"/);
+    await assertStateUnchanged();
+
+    // Malformed JSON paste returns 400, preserves textarea, sets aria-invalid + aria-describedby
+    const badJsonRes = await postForm('/settings', { action: 'restore', backup_json: '{bad json' });
+    assert.equal(badJsonRes.status, 400);
+    const badJsonHtml = await badJsonRes.text();
+    assert.match(badJsonHtml, /role="alert"/);
+    assert.match(
+      badJsonHtml,
+      /id="restore-json"[^>]*aria-invalid="true"[^>]*aria-describedby="restore-json-error"[^>]*>\{bad json<\/textarea>/,
+    );
+    assert.match(badJsonHtml, /id="restore-json-error"/);
+    await assertStateUnchanged();
+
+    // Wrong version, unsupported currency, invalid dates, invalid amounts, invalid recurring all return 400 & leave DB untouched
+    const invalidPayloads = [
+      { ...backupObj, format: 'other-app' },
+      { ...backupObj, version: 2 },
+      { ...backupObj, account: { currency: 'BTC', opening: 0 } },
+      { ...backupObj, account: { currency: 'USD', opening: 12.5 } },
+      { ...backupObj, settings: { number_format: 'uk', date_format: 'iso' } },
+      { ...backupObj, entries: [{ id: 1, day: '2026-02-29', category: 'Bad Date', amount: -100 }] },
+      { ...backupObj, entries: [{ id: 1, day: d, category: 'Zero', amount: 0 }] },
+      { ...backupObj, entries: [{ id: 1, day: d, category: 'Float', amount: -1.5 }] },
+      { ...backupObj, entries: [{ id: 1, day: d, category: '   ', amount: -100 }] },
+      {
+        ...backupObj,
+        recurring: [
+          {
+            id: 1,
+            title: 'Bad Rule',
+            kind: 'expense',
+            amount: -100,
+            cadence: 'monthly',
+            anchor_day: 1,
+            next_day: '2026-12-01',
+            active: true,
+          },
+        ],
+      },
+      {
+        ...backupObj,
+        recurring: [
+          {
+            id: 1,
+            title: 'Bad Active',
+            kind: 'expense',
+            amount: 100,
+            cadence: 'monthly',
+            anchor_day: 1,
+            next_day: '2026-12-01',
+            active: 1,
+          },
+        ],
+      },
+    ];
+    for (const payload of invalidPayloads) {
+      const badRes = await postForm('/settings', {
+        action: 'restore',
+        backup_json: JSON.stringify(payload),
+      });
+      assert.equal(badRes.status, 400);
+      await assertStateUnchanged();
+    }
+
+    // 7. Restore via multipart/form-data file upload (different currency EUR, settings, multiline category, recurring rules)
+    const eurBackup = {
+      format: 'monee-backup',
+      version: 1,
+      exported_at: '2026-11-26T10:00:00.000Z',
+      account: { currency: 'EUR', opening: 50000 },
+      settings: { number_format: 'us', date_format: 'short' },
+      entries: [
+        { id: 10, day: '2026-11-20', category: 'Client Invoice', amount: 150000 },
+        { id: 11, day: '2026-11-21', category: 'Line 1\nLine 2', amount: -2550 },
+      ],
+      recurring: [
+        {
+          id: 5,
+          title: 'Studio Rent',
+          kind: 'expense',
+          amount: 80000,
+          cadence: 'monthly',
+          anchor_day: 1,
+          next_day: '2026-12-01',
+          active: true,
+        },
+      ],
+    };
+    const uploadBoundary = '----MoneeRestoreBoundary1234';
+    const uploadBody = buildMultipart(uploadBoundary, [
+      { name: 'action', value: 'restore' },
+      { name: 'backup', filename: 'eur-backup.json', value: JSON.stringify(eurBackup) },
+    ]);
+    const uploadRes = await postMultipart('/settings', uploadBoundary, uploadBody);
+    assert.equal(uploadRes.status, 303);
+    assert.match(uploadRes.headers.location, /^\/settings\?flash=[a-f0-9]{24}$/);
+
+    const uploadFlashHtml = await (await get(uploadRes.headers.location)).text();
+    assert.match(
+      uploadFlashHtml,
+      /<div class="notice" role="status"><p>Restored backup \(EUR, 2 transactions, 1 recurring rule\)\. Current balance: EUR 1,974\.50\.<\/p><\/div>/,
+    );
+
+    // Verify persistence across server restart after multipart restore
+    await srv.stop();
+    srv = await startServer(dir);
+
+    const eurHomeHtml = await (await get('/')).text();
+    assert.match(eurHomeHtml, /<h1>EUR 1,974\.50<\/h1>/);
+    assert.match(eurHomeHtml, /<time datetime="2026-11-20">20 Nov 2026<\/time>/);
+
+    const eurBackupAfter = await (await get('/backup.json')).json();
+    assert.deepEqual(eurBackupAfter.account, eurBackup.account);
+    assert.deepEqual(eurBackupAfter.settings, eurBackup.settings);
+    assert.deepEqual(eurBackupAfter.entries, eurBackup.entries);
+    assert.deepEqual(eurBackupAfter.recurring, eurBackup.recurring);
+
+    // Verify multiline category is RFC 4180 quoted in CSV export
+    const eurCsv = await (await get('/export.csv')).text();
+    assert.equal(
+      eurCsv,
+      'date,type,category,amount,currency\r\n2026-11-21,expense,"Line 1\nLine 2",-25.50,EUR\r\n2026-11-20,income,Client Invoice,1500.00,EUR\r\n',
+    );
+
+    // 8. Restore via pasted JSON fallback (application/x-www-form-urlencoded) to 0-decimal currency JPY
+    const jpyBackup = {
+      format: 'monee-backup',
+      version: 1,
+      exported_at: '2026-11-26T11:00:00.000Z',
+      account: { currency: 'JPY', opening: 10000 },
+      settings: { number_format: 'eu', date_format: 'mdy' },
+      entries: [
+        { id: 1, day: '2026-11-25', category: 'Ramen', amount: -1200 },
+        { id: 2, day: '2026-11-26', category: 'Bonus', amount: 50000 },
+      ],
+      recurring: [
+        {
+          id: 1,
+          title: 'Transit Pass',
+          kind: 'expense',
+          amount: 10000,
+          cadence: 'monthly',
+          anchor_day: 1,
+          next_day: '2026-12-01',
+          active: false,
+        },
+      ],
+    };
+    const pasteRes = await postForm('/settings', {
+      action: 'restore',
+      backup_json: JSON.stringify(jpyBackup),
+    });
+    assert.equal(pasteRes.status, 303);
+    const pasteFlashHtml = await (await get(pasteRes.headers.get('location'))).text();
+    assert.match(
+      pasteFlashHtml,
+      /<div class="notice" role="status"><p>Restored backup \(JPY, 2 transactions, 1 recurring rule\)\. Current balance: JPY 58\.800\.<\/p><\/div>/,
+    );
+
+    // Verify persistence across server restart after pasted JSON restore
+    await srv.stop();
+    srv = await startServer(dir);
+
+    const jpyHomeHtml = await (await get('/')).text();
+    assert.match(jpyHomeHtml, /<h1>JPY 58\.800<\/h1>/);
+    assert.match(jpyHomeHtml, /<time datetime="2026-11-26">11\/26\/2026<\/time>/);
+
+    const jpyBackupAfter = await (await get('/backup.json')).json();
+    assert.deepEqual(jpyBackupAfter.account, jpyBackup.account);
+    assert.deepEqual(jpyBackupAfter.settings, jpyBackup.settings);
+    assert.deepEqual(jpyBackupAfter.entries, jpyBackup.entries);
+    assert.deepEqual(jpyBackupAfter.recurring, jpyBackup.recurring);
+
+    const jpyCsv = await (await get('/export.csv')).text();
+    assert.equal(
+      jpyCsv,
+      'date,type,category,amount,currency\r\n2026-11-26,income,Bonus,50000,JPY\r\n2026-11-25,expense,Ramen,-1200,JPY\r\n',
+    );
+  } finally {
+    if (srv) await srv.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 

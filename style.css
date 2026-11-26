@@ -433,6 +433,7 @@ form {
 
 input,
 select,
+textarea,
 button,
 .btn {
   min-height: 44px;
@@ -443,7 +444,8 @@ button,
 }
 
 input:not([type='hidden']),
-select {
+select,
+textarea {
   min-width: 0;
   width: 100%;
   color: var(--ink);
@@ -451,8 +453,15 @@ select {
   font-size: 16px;
 }
 
+textarea {
+  resize: vertical;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
 input[aria-invalid='true'],
-select[aria-invalid='true'] {
+select[aria-invalid='true'],
+textarea[aria-invalid='true'] {
   border-color: var(--focus);
   border-width: 2px;
 }
@@ -564,6 +573,37 @@ button:active,
 .locked-currency strong {
   font-size: 18px;
   letter-spacing: 0.04em;
+}
+
+.backup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.backup-actions > .btn {
+  flex: 1 1 200px;
+}
+
+.subsection-heading {
+  font: 800 20px/1.1 var(--headline);
+  letter-spacing: -0.02em;
+  margin-block: 16px 10px;
+}
+
+.restore-warning {
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  border: 1px dashed var(--focus);
+  background: var(--desk);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.restore-form {
+  margin-top: 14px;
 }
 
 .alert {
