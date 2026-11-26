@@ -474,10 +474,231 @@ test('Milestone 2: additive migration upgrades legacy DB without deleted_at colu
       assert.equal(restored.action, 'restored');
       assert.equal(restored.balance, 4550);
       assert.equal(ledger.state().rows.length, 1);
+
+      // Additive startup migration also ensures default settings row exists
+      assert.deepEqual(ledger.state().settings, { number_format: 'us', date_format: 'iso' });
     } finally {
       ledger.close();
     }
   } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Milestone 3: personal settings, display preferences, safe opening balance, and locked currency', { timeout: 20000 }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'monee-m3-test-'));
+  let srv;
+  try {
+    // Unit check: pre-setup defaults
+    const preLedger = openLedger(dir);
+    assert.deepEqual(preLedger.state().settings, { number_format: 'us', date_format: 'iso' });
+    preLedger.close();
+
+    srv = await startServer(dir);
+    const get = (path = '/') => fetch(`${srv.url}${path}`, { redirect: 'manual' });
+    const post = (path, fields, origin = srv.url) =>
+      fetch(`${srv.url}${path}`, {
+        method: 'POST',
+        headers: { Origin: origin },
+        body: new URLSearchParams(fields),
+        redirect: 'manual',
+      });
+
+    // POST /settings before setup is rejected with 400
+    assert.equal((await post('/settings', { action: 'opening', amount: '50.00' })).status, 400);
+
+    // Setup ledger in USD with opening 1000.00, add income 234.56 and expense 7.35 on a known date
+    const d = today();
+    const [yyyy, mm, dd] = d.split('-');
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const expectedDmy = `${dd}/${mm}/${yyyy}`;
+    const expectedMdy = `${mm}/${dd}/${yyyy}`;
+    const expectedShort = `${Number(dd)} ${months[Number(mm) - 1]} ${yyyy}`;
+
+    assert.equal((await post('/', { action: 'setup', currency: 'USD', amount: '1000.00' })).status, 303);
+    assert.equal(
+      (await post('/', { action: 'entry', kind: 'income', day: d, category: 'Salary', amount: '234.56' })).status,
+      303,
+    );
+    assert.equal(
+      (await post('/', { action: 'entry', kind: 'expense', day: d, category: 'Lunch', amount: '7.35' })).status,
+      303,
+    );
+
+    // GET /settings structure, landmarks, headings, pre-populated opening balance, and locked currency
+    const settingsRes = await get('/settings');
+    assert.equal(settingsRes.status, 200);
+    const settingsHtml = await settingsRes.text();
+    assertLandmarksAndHeadings(settingsHtml, { expectNav: true });
+    assert.match(settingsHtml, /<h1>Settings<\/h1>/);
+    assert.match(settingsHtml, /<h2 id="prefs-heading">Display preferences<\/h2>/);
+    assert.match(settingsHtml, /<h2 id="opening-heading">Starting balance<\/h2>/);
+    assert.match(settingsHtml, /<h2 id="currency-heading">Ledger currency<\/h2>/);
+    assert.match(settingsHtml, /id="settings-opening"[^>]*value="1000\.00"/);
+    assert.match(settingsHtml, /without altering any transactions or monthly income and expense totals/i);
+    assert.match(settingsHtml, /<strong>USD<\/strong>\s*<span class="kind-badge">Locked<\/span>/);
+    assert.match(settingsHtml, /cannot be switched in place/i);
+
+    // Security checks on POST /settings
+    assert.equal(
+      (await post('/settings', { action: 'preferences', number_format: 'eu', date_format: 'dmy' }, 'http://evil.example'))
+        .status,
+      403,
+    );
+    assert.equal(
+      (
+        await fetch(`${srv.url}/settings`, {
+          method: 'POST',
+          headers: { Origin: srv.url, 'Content-Type': 'application/json' },
+          body: '{}',
+        })
+      ).status,
+      415,
+    );
+    assert.equal(
+      (
+        await fetch(`${srv.url}/settings`, {
+          method: 'POST',
+          headers: { Origin: srv.url, 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: `action=opening&amount=${'1'.repeat(9000)}`,
+        })
+      ).status,
+      413,
+    );
+
+    // Invalid preferences return 400 with inline errors
+    const badPrefs = await post('/settings', {
+      action: 'preferences',
+      number_format: 'bogus',
+      date_format: 'bogus',
+    });
+    assert.equal(badPrefs.status, 400);
+    const badPrefsHtml = await badPrefs.text();
+    assert.match(badPrefsHtml, /role="alert"/);
+    assert.match(badPrefsHtml, /id="settings-number-format"[^>]*aria-invalid="true"/);
+    assert.match(badPrefsHtml, /id="settings-date-format"[^>]*aria-invalid="true"/);
+
+    // Switch to EU + DMY, verify 303 flash, persistence across restart, and rendering across /, /settings, /upcoming
+    const euDmy = await post('/settings', {
+      action: 'preferences',
+      number_format: 'eu',
+      date_format: 'dmy',
+    });
+    assert.equal(euDmy.status, 303);
+    const euDmyFlash = await (await get(euDmy.headers.get('location'))).text();
+    assert.match(euDmyFlash, /<div class="notice" role="status">.*EU \(1\.234,56\).*DD\/MM\/YYYY/);
+    assert.match(euDmyFlash, /Current balance: <strong>USD 1\.227,21<\/strong>/);
+    assert.match(
+      euDmyFlash,
+      new RegExp(`<time datetime="${d}">${expectedDmy.replaceAll('/', '\\/')}<\\/time>`),
+    );
+
+    // Restart server to confirm SQLite persistence
+    await srv.stop();
+    srv = await startServer(dir);
+
+    const homeEuDmy = await (await get('/')).text();
+    assert.match(homeEuDmy, /<h1>USD 1\.227,21<\/h1>/);
+    assert.match(homeEuDmy, /Income USD 234,56/);
+    assert.match(homeEuDmy, /Expenses USD 7,35/);
+    assert.match(homeEuDmy, /\+USD 234,56/);
+    assert.match(homeEuDmy, /-USD 7,35/);
+    assert.match(
+      homeEuDmy,
+      new RegExp(`<time datetime="${d}">${expectedDmy.replaceAll('/', '\\/')}<\\/time>`),
+    );
+    // Input fields keep ISO date and canonical dot decimal
+    assert.match(homeEuDmy, new RegExp(`id="add-day"[^>]*value="${d}"`));
+    const editEuHtml = await (await get('/?edit=2')).text();
+    assert.match(editEuHtml, /id="edit-2-amount"[^>]*value="7\.35"/);
+    assert.match(editEuHtml, new RegExp(`id="edit-2-day"[^>]*value="${d}"`));
+
+    // /upcoming also honors EU + DMY while keeping <time datetime> ISO
+    const upcomingEuDmy = await (await get('/upcoming')).text();
+    assert.match(upcomingEuDmy, /USD 1\.227,21/);
+    assert.match(
+      upcomingEuDmy,
+      new RegExp(`<time datetime="${d}">${expectedDmy.replaceAll('/', '\\/')}<\\/time>`),
+    );
+
+    // Flash message on / also honors EU number format
+    const coffeeRes = await post('/', {
+      action: 'entry',
+      kind: 'expense',
+      day: d,
+      category: 'Coffee',
+      amount: '4.50',
+    });
+    assert.equal(coffeeRes.status, 303);
+    const coffeeFlash = await (await get(coffeeRes.headers.get('location'))).text();
+    assert.match(coffeeFlash, /role="status".*-USD 4,50.*USD 1\.222,71/);
+
+    // Switch to MDY and verify <time datetime> stays ISO
+    assert.equal(
+      (await post('/settings', { action: 'preferences', number_format: 'eu', date_format: 'mdy' })).status,
+      303,
+    );
+    const homeMdy = await (await get('/')).text();
+    assert.match(
+      homeMdy,
+      new RegExp(`<time datetime="${d}">${expectedMdy.replaceAll('/', '\\/')}<\\/time>`),
+    );
+
+    // Switch to short date format and verify <time datetime> stays ISO
+    assert.equal(
+      (await post('/settings', { action: 'preferences', number_format: 'eu', date_format: 'short' })).status,
+      303,
+    );
+    const homeShort = await (await get('/')).text();
+    assert.match(homeShort, new RegExp(`<time datetime="${d}">${expectedShort}<\\/time>`));
+
+    // Safe opening balance validation error: preserves invalid input + inline error, leaves DB untouched
+    const badOpening = await post('/settings', {
+      action: 'opening',
+      amount: '1,500.00',
+      currency: 'EUR',
+    });
+    assert.equal(badOpening.status, 400);
+    const badOpeningHtml = await badOpening.text();
+    assert.match(badOpeningHtml, /role="alert"/);
+    assert.match(badOpeningHtml, /id="settings-opening"[^>]*value="1,500\.00"/);
+    assert.match(badOpeningHtml, /id="settings-opening"[^>]*aria-invalid="true"/);
+    assert.match(
+      badOpeningHtml,
+      /id="settings-opening"[^>]*aria-describedby="settings-opening-error settings-opening-hint"/,
+    );
+    assert.match(badOpeningHtml, /id="settings-opening-error"/);
+
+    // Valid negative opening balance updates current balance without altering monthly income/expense totals or currency
+    const negOpening = await post('/settings', {
+      action: 'opening',
+      amount: '-50.00',
+      currency: 'EUR',
+    });
+    assert.equal(negOpening.status, 303);
+    const openingFlashHtml = await (await get(negOpening.headers.get('location'))).text();
+    // -50.00 + 234.56 - 7.35 - 4.50 = 172.71
+    assert.match(openingFlashHtml, /role="status".*-USD 50,00.*USD 172,71/);
+    assert.match(openingFlashHtml, /id="settings-opening"[^>]*value="-50\.00"/);
+    assert.match(openingFlashHtml, /<strong>USD<\/strong>\s*<span class="kind-badge">Locked<\/span>/);
+
+    // Verify on / that balance updated but monthly Income & Expenses are completely unchanged
+    const homeAfterOpening = await (await get('/')).text();
+    assert.match(homeAfterOpening, /<h1>USD 172,71<\/h1>/);
+    assert.match(homeAfterOpening, /Income USD 234,56/);
+    assert.match(homeAfterOpening, /Expenses USD 11,85/);
+
+    // Verify setup cannot overwrite currency once account exists
+    assert.equal((await post('/', { action: 'setup', currency: 'EUR', amount: '0' })).status, 400);
+
+    // Verify opening balance persists across restart
+    await srv.stop();
+    srv = await startServer(dir);
+    const homePersisted = await (await get('/')).text();
+    assert.match(homePersisted, /<h1>USD 172,71<\/h1>/);
+    assert.match(homePersisted, /<small>USD<\/small>/);
+  } finally {
+    if (srv) await srv.stop();
     rmSync(dir, { recursive: true, force: true });
   }
 });

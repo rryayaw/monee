@@ -6,7 +6,17 @@ import { homedir } from 'node:os';
 import { readFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { openLedger, InputError } from './ledger.js';
-import { render, renderPlaceholder, formatMoney, formatSignedMoney, formatAbsMoney } from './view.js';
+import {
+  render,
+  renderSettings,
+  renderPlaceholder,
+  formatMoney,
+  formatSignedMoney,
+  formatAbsMoney,
+  formatDate,
+  NUMBER_FORMAT_LABELS,
+  DATE_FORMAT_LABELS,
+} from './view.js';
 
 const base =
   process.platform === 'win32'
@@ -104,28 +114,85 @@ const server = createServer(async (req, res) => {
     return res.end(logo);
   }
 
-  if (pathname === '/upcoming' || pathname === '/settings') {
+  if (pathname === '/upcoming') {
     if (req.method !== 'GET') return sendText(405, 'Method not allowed');
     try {
       const state = ledger.state();
       if (!state.account) return redirect('/');
-      const page =
-        pathname === '/upcoming'
-          ? {
-              route: '/upcoming',
-              heading: 'Upcoming',
-              sectionLabel: '02 / Recurring',
-              description:
-                'Recurring income and subscriptions are coming soon. Expected items stay separate from your daily tape until confirmed.',
-            }
-          : {
-              route: '/settings',
-              heading: 'Settings',
-              sectionLabel: '03 / Preferences',
-              description:
-                'Display preferences, starting balance adjustments, JSON backup/restore, and CSV export are coming soon.',
+      return sendHtml(
+        200,
+        renderPlaceholder({
+          route: '/upcoming',
+          heading: 'Upcoming',
+          sectionLabel: '02 / Recurring',
+          description:
+            'Recurring income and subscriptions are coming soon. Expected items stay separate from your daily tape until confirmed.',
+          state,
+        }),
+      );
+    } catch (e) {
+      console.error(e.message);
+      return sendText(500, 'Could not access ledger.');
+    }
+  }
+
+  if (pathname === '/settings') {
+    try {
+      if (req.method === 'GET') {
+        const state = ledger.state();
+        if (!state.account) return redirect('/');
+        const flash = consumeFlash(searchParams.get('flash'));
+        return sendHtml(200, renderSettings(state, { flash }));
+      }
+
+      if (req.method === 'POST') {
+        if (req.headers.origin !== `http://${host}`) return sendText(403, 'Invalid origin');
+        const contentType = req.headers['content-type']?.split(';')[0]?.trim().toLowerCase();
+        if (contentType !== 'application/x-www-form-urlencoded') {
+          return sendText(415, 'Expected a form');
+        }
+        const rawBody = await readBody(req, MAX_FORM_BYTES);
+        if (rawBody === null) return sendText(413, 'Form too large');
+        const params = new URLSearchParams(rawBody.toString('utf8'));
+        const formValues = Object.fromEntries(params);
+
+        try {
+          const result = ledger.saveSettings(params);
+          let flashRecord;
+          if (result.action === 'preferences') {
+            const nfLabel = NUMBER_FORMAT_LABELS[result.settings.number_format];
+            const dfLabel = DATE_FORMAT_LABELS[result.settings.date_format];
+            flashRecord = {
+              kind: 'preferences',
+              message: `Saved display preferences (${nfLabel}, ${dfLabel}).`,
             };
-      return sendHtml(200, renderPlaceholder(page));
+          } else if (result.action === 'opening') {
+            const nf = result.settings.number_format;
+            flashRecord = {
+              kind: 'opening',
+              message: `Updated starting balance to ${formatMoney(result.opening, result.currency, nf)}. Current balance: ${formatMoney(result.balance, result.currency, nf)}.`,
+            };
+          }
+          const token = createFlash(flashRecord);
+          return redirect(`/settings?flash=${token}`);
+        } catch (e) {
+          if (!(e instanceof InputError)) throw e;
+          const state = ledger.state();
+          if (!state.account) {
+            return sendHtml(400, render(state, { error: e.message }));
+          }
+          return sendHtml(
+            400,
+            renderSettings(state, {
+              error: e.message,
+              fieldErrors: e.fields,
+              formValues,
+            }),
+          );
+        }
+      }
+
+      return sendText(405, 'Method not allowed');
     } catch (e) {
       console.error(e.message);
       return sendText(500, 'Could not access ledger.');
@@ -155,33 +222,35 @@ const server = createServer(async (req, res) => {
 
       try {
         const result = ledger.save(params);
+        const nf = result.settings?.number_format ?? 'us';
+        const df = result.settings?.date_format ?? 'iso';
         let flashRecord;
         if (result.action === 'setup') {
           flashRecord = {
             kind: 'setup',
-            message: `Ledger opened in ${result.currency}. Starting balance: ${formatMoney(result.opening, result.currency)}.`,
+            message: `Ledger opened in ${result.currency}. Starting balance: ${formatMoney(result.opening, result.currency, nf)}.`,
           };
         } else if (result.action === 'added') {
           flashRecord = {
             kind: 'added',
-            message: `Recorded ${result.kind} ${result.entry.category} (${formatSignedMoney(result.entry.amount, result.currency)}). Current balance: ${formatMoney(result.balance, result.currency)}.`,
+            message: `Recorded ${result.kind} ${result.entry.category} (${formatSignedMoney(result.entry.amount, result.currency, nf)}). Current balance: ${formatMoney(result.balance, result.currency, nf)}.`,
           };
         } else if (result.action === 'updated') {
           flashRecord = {
             kind: 'updated',
-            message: `Updated ${result.kind} ${result.entry.category} (${formatSignedMoney(result.entry.amount, result.currency)}). Current balance: ${formatMoney(result.balance, result.currency)}.`,
+            message: `Updated ${result.kind} ${result.entry.category} (${formatSignedMoney(result.entry.amount, result.currency, nf)}). Current balance: ${formatMoney(result.balance, result.currency, nf)}.`,
           };
         } else if (result.action === 'deleted') {
           flashRecord = {
             kind: 'deleted',
-            message: `Deleted ${result.kind} ${result.entry.category} (${formatSignedMoney(result.entry.amount, result.currency)}). Current balance: ${formatMoney(result.balance, result.currency)}.`,
+            message: `Deleted ${result.kind} ${result.entry.category} (${formatSignedMoney(result.entry.amount, result.currency, nf)}). Current balance: ${formatMoney(result.balance, result.currency, nf)}.`,
             undoId: result.entry.id,
-            undoLabel: `Undo deleting ${result.entry.category} on ${result.entry.day}, ${result.kind} ${formatAbsMoney(result.entry.amount, result.currency)}`,
+            undoLabel: `Undo deleting ${result.entry.category} on ${formatDate(result.entry.day, df)}, ${result.kind} ${formatAbsMoney(result.entry.amount, result.currency, nf)}`,
           };
         } else if (result.action === 'restored') {
           flashRecord = {
             kind: 'restored',
-            message: `Restored ${result.kind} ${result.entry.category} (${formatSignedMoney(result.entry.amount, result.currency)}). Current balance: ${formatMoney(result.balance, result.currency)}.`,
+            message: `Restored ${result.kind} ${result.entry.category} (${formatSignedMoney(result.entry.amount, result.currency, nf)}). Current balance: ${formatMoney(result.balance, result.currency, nf)}.`,
           };
         }
         const token = createFlash(flashRecord);

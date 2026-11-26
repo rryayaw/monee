@@ -12,29 +12,61 @@ export const esc = (s) =>
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&#39;');
 
-export function formatAbsMoney(minorUnits, currency) {
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+export function formatNumber(minorUnits, currency, numberFormat = 'us') {
   const p = digits.get(currency) ?? 2;
-  const formatted = (Math.abs(minorUnits) / 10 ** p).toLocaleString('en-US', {
-    minimumFractionDigits: p,
-    maximumFractionDigits: p,
-  });
-  return `${currency} ${formatted}`;
+  const abs = Math.abs(minorUnits);
+  const scale = 10 ** p;
+  const whole = Math.floor(abs / scale);
+  const frac = p > 0 ? String(abs % scale).padStart(p, '0') : '';
+  const groupSep = numberFormat === 'eu' ? '.' : ',';
+  const decSep = numberFormat === 'eu' ? ',' : '.';
+  const wholeStr = String(whole).replace(/\B(?=(\d{3})+(?!\d))/g, groupSep);
+  return p > 0 ? `${wholeStr}${decSep}${frac}` : wholeStr;
 }
 
-export function formatMoney(minorUnits, currency) {
+export function formatAbsMoney(minorUnits, currency, numberFormat = 'us') {
+  return `${currency} ${formatNumber(minorUnits, currency, numberFormat)}`;
+}
+
+export function formatMoney(minorUnits, currency, numberFormat = 'us') {
   const sign = minorUnits < 0 ? '-' : '';
-  return `${sign}${formatAbsMoney(minorUnits, currency)}`;
+  return `${sign}${formatAbsMoney(minorUnits, currency, numberFormat)}`;
 }
 
-export function formatSignedMoney(minorUnits, currency) {
-  if (minorUnits > 0) return `+${formatAbsMoney(minorUnits, currency)}`;
-  if (minorUnits < 0) return `-${formatAbsMoney(minorUnits, currency)}`;
-  return formatAbsMoney(0, currency);
+export function formatSignedMoney(minorUnits, currency, numberFormat = 'us') {
+  if (minorUnits > 0) return `+${formatAbsMoney(minorUnits, currency, numberFormat)}`;
+  if (minorUnits < 0) return `-${formatAbsMoney(minorUnits, currency, numberFormat)}`;
+  return formatAbsMoney(0, currency, numberFormat);
+}
+
+export function formatDate(isoDay, dateFormat = 'iso') {
+  if (typeof isoDay !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(isoDay)) {
+    return String(isoDay ?? '');
+  }
+  const [yyyy, mm, dd] = isoDay.split('-');
+  if (dateFormat === 'dmy') return `${dd}/${mm}/${yyyy}`;
+  if (dateFormat === 'mdy') return `${mm}/${dd}/${yyyy}`;
+  if (dateFormat === 'short') {
+    const mon = MONTHS_SHORT[Number(mm) - 1];
+    return mon ? `${Number(dd)} ${mon} ${yyyy}` : isoDay;
+  }
+  return isoDay;
 }
 
 function formatInputAmount(minorUnits, currency) {
   const p = digits.get(currency) ?? 2;
-  return (Math.abs(minorUnits) / 10 ** p).toFixed(p);
+  const abs = Math.abs(minorUnits);
+  const scale = 10 ** p;
+  const whole = Math.floor(abs / scale);
+  const frac = p > 0 ? `.${String(abs % scale).padStart(p, '0')}` : '';
+  return `${whole}${frac}`;
+}
+
+export function formatSignedInputAmount(minorUnits, currency) {
+  const sign = minorUnits < 0 ? '-' : '';
+  return `${sign}${formatInputAmount(minorUnits, currency)}`;
 }
 
 function shell({ title, route, hasAccount, flash = null, generalError = '', content }) {
@@ -166,10 +198,22 @@ function entryForm({ currency, prefix, row = null, values = null, error = '', fi
   </form>`;
 }
 
+export const NUMBER_FORMAT_LABELS = {
+  us: 'US (1,234.56)',
+  eu: 'EU (1.234,56)',
+};
+
+export const DATE_FORMAT_LABELS = {
+  iso: 'ISO (2026-11-26)',
+  dmy: 'DD/MM/YYYY (26/11/2026)',
+  mdy: 'MM/DD/YYYY (11/26/2026)',
+  short: 'Short (26 Nov 2026)',
+};
+
 export function render(state, opts = {}) {
   const { error = '', fieldErrors = {}, formValues = null, flash = null, editId = null } =
     typeof opts === 'string' ? { error: opts } : opts;
-  const { account, rows, balance, monthIncome, monthExpense } = state;
+  const { account, settings = { number_format: 'us', date_format: 'iso' }, rows, balance, monthIncome, monthExpense } = state;
 
   if (!account) {
     const isSetupError = Boolean(error && (!formValues || formValues.action === 'setup'));
@@ -217,6 +261,8 @@ export function render(state, opts = {}) {
   }
 
   const c = account.currency;
+  const nf = settings.number_format;
+  const df = settings.date_format;
   const monthLabel = new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
   const isAddError = Boolean(error && formValues?.action === 'entry' && !formValues?.id);
   const failedEditId =
@@ -235,7 +281,8 @@ export function render(state, opts = {}) {
           const isIncome = r.amount > 0;
           const kind = isIncome ? 'income' : 'expense';
           const kindLabel = isIncome ? 'Income' : 'Expense';
-          const rowContext = `${r.category} on ${r.day}, ${kind} ${formatAbsMoney(r.amount, c)}`;
+          const formattedDay = formatDate(r.day, df);
+          const rowContext = `${r.category} on ${formattedDay}, ${kind} ${formatAbsMoney(r.amount, c, nf)}`;
           const isEditing = activeEditId === r.id;
           const isThisEditError = hasFailedEditRow && failedEditId === r.id;
 
@@ -262,12 +309,12 @@ export function render(state, opts = {}) {
             <div class="line">
               <div>
                 <div class="entry-meta">
-                  <time datetime="${esc(r.day)}">${esc(r.day)}</time>
+                  <time datetime="${esc(r.day)}">${esc(formattedDay)}</time>
                   <span class="kind-badge kind-${kind}">${kindLabel}</span>
                 </div>
                 <strong>${esc(r.category)}</strong>
               </div>
-              <b class="amount">${formatSignedMoney(r.amount, c)}</b>
+              <b class="amount">${formatSignedMoney(r.amount, c, nf)}</b>
             </div>
             ${controlsHtml}
           </article>`;
@@ -283,13 +330,13 @@ export function render(state, opts = {}) {
       </div>
       <div class="balance">
         <small>Current balance</small>
-        <h1>${formatMoney(balance, c)}</h1>
+        <h1>${formatMoney(balance, c, nf)}</h1>
       </div>
       <div class="month">
         <small>${esc(monthLabel)}</small>
         <div>
-          <span>Income ${formatMoney(monthIncome, c)}</span>
-          <span>Expenses ${formatMoney(monthExpense, c)}</span>
+          <span>Income ${formatMoney(monthIncome, c, nf)}</span>
+          <span>Expenses ${formatMoney(monthExpense, c, nf)}</span>
         </div>
       </div>
       <a class="jump-add" href="#add-entry">Add transaction</a>
@@ -322,10 +369,119 @@ export function render(state, opts = {}) {
   });
 }
 
-export function renderPlaceholder({ route, heading, sectionLabel, description }) {
+export function renderSettings(state, opts = {}) {
+  const { error = '', fieldErrors = {}, formValues = null, flash = null } = opts;
+  const { account, settings = { number_format: 'us', date_format: 'iso' }, balance } = state;
+  const c = account.currency;
+  const p = digits.get(c) ?? 2;
+  const nf = settings.number_format;
+  const df = settings.date_format;
+  const todayIso = today();
+
+  const isPrefsError = Boolean(error && formValues?.action === 'preferences');
+  const isOpeningError = Boolean(error && formValues?.action === 'opening');
+  const generalError = error && !isPrefsError && !isOpeningError ? error : '';
+
+  const numFmtVal = isPrefsError ? String(formValues?.number_format ?? nf) : nf;
+  const dateFmtVal = isPrefsError ? String(formValues?.date_format ?? df) : df;
+  const numFmtErr = isPrefsError ? (fieldErrors.number_format ?? '') : '';
+  const dateFmtErr = isPrefsError ? (fieldErrors.date_format ?? '') : '';
+
+  const openingVal = isOpeningError
+    ? String(formValues?.amount ?? '')
+    : formatSignedInputAmount(account.opening, c);
+  const openingErr = isOpeningError ? (fieldErrors.amount ?? '') : '';
+  const openingDescribedBy = openingErr
+    ? 'settings-opening-error settings-opening-hint'
+    : 'settings-opening-hint';
+
+  const content = `<div class="receipt settings-page">
+    <div class="settings-header">
+      <small>03 / Preferences</small>
+      <h1>Settings</h1>
+      <p class="settings-summary">Current balance: <strong>${formatMoney(balance, c, nf)}</strong> &middot; Today: <time datetime="${esc(todayIso)}">${esc(formatDate(todayIso, df))}</time></p>
+    </div>
+
+    <section class="settings-section" aria-labelledby="prefs-heading">
+      <h2 id="prefs-heading">Display preferences</h2>
+      <p class="hint">Choose how amounts and dates are formatted across your ledger. Form inputs always accept canonical numbers and ISO calendar dates.</p>
+      ${isPrefsError ? `<div class="alert" role="alert"><p>${esc(error)}</p></div>` : ''}
+      <form method="post" action="/settings">
+        <input type="hidden" name="action" value="preferences">
+        <div class="field">
+          <label for="settings-number-format">Number format</label>
+          <select id="settings-number-format" name="number_format"${numFmtErr ? ' aria-invalid="true" aria-describedby="settings-number-format-error"' : ''}>
+            ${Object.entries(NUMBER_FORMAT_LABELS)
+              .map(
+                ([value, label]) =>
+                  `<option value="${value}"${value === numFmtVal ? ' selected' : ''}>${esc(label)}</option>`,
+              )
+              .join('')}
+          </select>
+          ${fieldErrorHtml('settings-number-format-error', numFmtErr)}
+        </div>
+        <div class="field">
+          <label for="settings-date-format">Date format</label>
+          <select id="settings-date-format" name="date_format"${dateFmtErr ? ' aria-invalid="true" aria-describedby="settings-date-format-error"' : ''}>
+            ${Object.entries(DATE_FORMAT_LABELS)
+              .map(
+                ([value, label]) =>
+                  `<option value="${value}"${value === dateFmtVal ? ' selected' : ''}>${esc(label)}</option>`,
+              )
+              .join('')}
+          </select>
+          ${fieldErrorHtml('settings-date-format-error', dateFmtErr)}
+        </div>
+        <button type="submit">Save preferences</button>
+      </form>
+    </section>
+
+    <section class="settings-section" aria-labelledby="opening-heading">
+      <h2 id="opening-heading">Starting balance</h2>
+      <p class="hint">Changing your starting balance adjusts your overall current balance without altering any transactions or monthly income and expense totals.</p>
+      ${isOpeningError ? `<div class="alert" role="alert"><p>${esc(error)}</p></div>` : ''}
+      <form method="post" action="/settings">
+        <input type="hidden" name="action" value="opening">
+        <div class="field field-full">
+          <label for="settings-opening">Starting balance (${esc(c)})</label>
+          <input id="settings-opening" type="text" name="amount" inputmode="${p > 0 ? 'decimal' : 'numeric'}" autocomplete="off" value="${esc(openingVal)}"${openingErr ? ' aria-invalid="true"' : ''} aria-describedby="${openingDescribedBy}" required>
+          ${fieldErrorHtml('settings-opening-error', openingErr)}
+          <p class="hint" id="settings-opening-hint">Current starting balance: ${formatMoney(account.opening, c, nf)}. Enter a negative, zero, or positive amount in ${esc(c)}${p > 0 ? ' using a dot for decimals (no commas)' : ' (whole numbers only, no commas)'}.</p>
+        </div>
+        <button type="submit">Update starting balance</button>
+      </form>
+    </section>
+
+    <section class="settings-section" aria-labelledby="currency-heading">
+      <h2 id="currency-heading">Ledger currency</h2>
+      <div class="locked-currency">
+        <strong>${esc(c)}</strong>
+        <span class="kind-badge">Locked</span>
+      </div>
+      <p class="hint">Currency is a fixed property of this ledger and cannot be switched in place. Relabeling existing amounts in a different currency would misrepresent past money.</p>
+    </section>
+  </div>`;
+
+  return shell({
+    title: 'Monee | Settings',
+    route: '/settings',
+    hasAccount: true,
+    flash,
+    generalError,
+    content,
+  });
+}
+
+export function renderPlaceholder({ route, heading, sectionLabel, description, state = null }) {
+  const summaryHtml =
+    state?.account
+      ? `<p class="settings-summary">Current balance: <strong>${formatMoney(state.balance, state.account.currency, state.settings?.number_format ?? 'us')}</strong> &middot; Today: <time datetime="${esc(today())}">${esc(formatDate(today(), state.settings?.date_format ?? 'iso'))}</time></p>`
+      : '';
+
   const content = `<section class="receipt page-card" aria-labelledby="page-heading">
     <small>${esc(sectionLabel)}</small>
     <h1 id="page-heading">${esc(heading)}</h1>
+    ${summaryHtml}
     <p class="lead">${esc(description)}</p>
     <a class="btn" href="/">Back to ledger</a>
   </section>`;
