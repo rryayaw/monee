@@ -9,13 +9,14 @@ import { openLedger, InputError, today } from './ledger.js';
 import {
   render,
   renderSettings,
-  renderPlaceholder,
+  renderUpcoming,
   formatMoney,
   formatSignedMoney,
   formatAbsMoney,
   formatDate,
   NUMBER_FORMAT_LABELS,
   DATE_FORMAT_LABELS,
+  CADENCE_LABELS,
 } from './view.js';
 
 const base =
@@ -269,21 +270,97 @@ const server = createServer(async (req, res) => {
   }
 
   if (pathname === '/upcoming') {
-    if (req.method !== 'GET') return sendText(405, 'Method not allowed');
     try {
-      const state = ledger.state();
-      if (!state.account) return redirect('/');
-      return sendHtml(
-        200,
-        renderPlaceholder({
-          route: '/upcoming',
-          heading: 'Upcoming',
-          sectionLabel: '02 / Recurring',
-          description:
-            'Recurring income and subscriptions are coming soon. Expected items stay separate from your daily tape until confirmed.',
-          state,
-        }),
-      );
+      if (req.method === 'GET') {
+        const state = ledger.state();
+        if (!state.account) return redirect('/');
+        const flash = consumeFlash(searchParams.get('flash'));
+        const editParam = searchParams.get('edit');
+        const editId = editParam && /^\d+$/.test(editParam) ? Number(editParam) : null;
+        return sendHtml(200, renderUpcoming(state, { flash, editId }));
+      }
+
+      if (req.method === 'POST') {
+        if (req.headers.origin !== `http://${host}`) return sendText(403, 'Invalid origin');
+        const contentType = req.headers['content-type']?.split(';')[0]?.trim().toLowerCase();
+        if (contentType !== 'application/x-www-form-urlencoded') {
+          return sendText(415, 'Expected a form');
+        }
+        const rawBody = await readBody(req, MAX_FORM_BYTES);
+        if (rawBody === null) return sendText(413, 'Form too large', { Connection: 'close' });
+        const params = new URLSearchParams(rawBody.toString('utf8'));
+        const formValues = Object.fromEntries(params);
+
+        try {
+          const result = ledger.saveUpcoming(params);
+          const nf = result.settings?.number_format ?? 'us';
+          const df = result.settings?.date_format ?? 'iso';
+          let flashRecord;
+          if (result.action === 'added') {
+            const signed = result.rule.kind === 'expense' ? -result.rule.amount : result.rule.amount;
+            const cadenceName = (CADENCE_LABELS[result.rule.cadence] ?? result.rule.cadence).toLowerCase();
+            flashRecord = {
+              kind: 'added',
+              message: `Added ${cadenceName} ${result.rule.kind} ${result.rule.title} (${formatSignedMoney(signed, result.currency, nf)}), next due ${formatDate(result.rule.next_day, df)}.`,
+            };
+          } else if (result.action === 'updated') {
+            const signed = result.rule.kind === 'expense' ? -result.rule.amount : result.rule.amount;
+            flashRecord = {
+              kind: 'updated',
+              message: `Updated ${result.rule.kind} ${result.rule.title} (${formatSignedMoney(signed, result.currency, nf)}), next due ${formatDate(result.rule.next_day, df)}.`,
+            };
+          } else if (result.action === 'paused') {
+            flashRecord = {
+              kind: 'paused',
+              message: `Paused ${result.rule.title}. It will not count as due until resumed.`,
+            };
+          } else if (result.action === 'resumed') {
+            flashRecord = {
+              kind: 'resumed',
+              message: `Resumed ${result.rule.title}. Next due ${formatDate(result.rule.next_day, df)}.`,
+            };
+          } else if (result.action === 'deleted') {
+            flashRecord = {
+              kind: 'deleted',
+              message: `Deleted recurring ${result.rule.kind} ${result.rule.title}. Past logged transactions were not changed.`,
+            };
+          } else if (result.action === 'confirmed') {
+            const verb = result.rule.kind === 'income' ? 'received' : 'paid';
+            flashRecord = {
+              kind: 'confirmed',
+              message: `Confirmed ${verb}: ${result.rule.title} (${formatSignedMoney(result.entry.amount, result.currency, nf)}) logged for ${formatDate(result.entryDay, df)}. Current balance: ${formatMoney(result.balance, result.currency, nf)}. Next due: ${formatDate(result.nextDay, df)}.`,
+            };
+          } else if (result.action === 'skipped') {
+            flashRecord = {
+              kind: 'skipped',
+              message: `Skipped ${result.rule.title} (${formatDate(result.skippedDay, df)}). Next due: ${formatDate(result.nextDay, df)}.`,
+            };
+          }
+          const token = createFlash(flashRecord);
+          return redirect(`/upcoming?flash=${token}`);
+        } catch (e) {
+          if (!(e instanceof InputError)) throw e;
+          const state = ledger.state();
+          if (!state.account) {
+            return sendHtml(400, render(state, { error: e.message }));
+          }
+          const editId =
+            formValues.action === 'edit_recurring' && formValues.id && /^\d+$/.test(formValues.id)
+              ? Number(formValues.id)
+              : null;
+          return sendHtml(
+            400,
+            renderUpcoming(state, {
+              error: e.message,
+              fieldErrors: e.fields,
+              formValues,
+              editId,
+            }),
+          );
+        }
+      }
+
+      return sendText(405, 'Method not allowed');
     } catch (e) {
       console.error(e.message);
       return sendText(500, 'Could not access ledger.');

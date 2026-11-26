@@ -36,6 +36,53 @@ export function isValidDay(day) {
   return !Number.isNaN(stamp.getTime()) && stamp.toISOString().slice(0, 10) === day;
 }
 
+function daysInMonth(year, month) {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+export function advanceRecurringDate(
+  nextDay,
+  cadence,
+  anchorDay = Number(String(nextDay ?? '').slice(8, 10)),
+) {
+  if (!isValidDay(nextDay)) {
+    throw new InputError('Enter a valid calendar date (YYYY-MM-DD).');
+  }
+  const [year, month, day] = nextDay.split('-').map(Number);
+  const anchor = Number.isInteger(anchorDay) && anchorDay >= 1 && anchorDay <= 31 ? anchorDay : day;
+
+  if (cadence === 'weekly' || cadence === 'biweekly') {
+    const deltaDays = cadence === 'weekly' ? 7 : 14;
+    const dt = new Date(Date.UTC(year, month - 1, day + deltaDays));
+    const targetYear = dt.getUTCFullYear();
+    if (targetYear > 9999) {
+      throw new InputError('Next due date is out of range.');
+    }
+    return dt.toISOString().slice(0, 10);
+  }
+
+  if (cadence === 'monthly') {
+    const targetYear = month === 12 ? year + 1 : year;
+    if (targetYear > 9999) {
+      throw new InputError('Next due date is out of range.');
+    }
+    const targetMonth = month === 12 ? 1 : month + 1;
+    const targetDay = Math.min(anchor, daysInMonth(targetYear, targetMonth));
+    return `${String(targetYear).padStart(4, '0')}-${String(targetMonth).padStart(2, '0')}-${String(targetDay).padStart(2, '0')}`;
+  }
+
+  if (cadence === 'yearly') {
+    const targetYear = year + 1;
+    if (targetYear > 9999) {
+      throw new InputError('Next due date is out of range.');
+    }
+    const targetDay = Math.min(anchor, daysInMonth(targetYear, month));
+    return `${String(targetYear).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(targetDay).padStart(2, '0')}`;
+  }
+
+  throw new InputError('Choose Weekly, Biweekly, Monthly, or Yearly.');
+}
+
 function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
@@ -362,6 +409,55 @@ export function openLedger(dir) {
       )
       .all();
 
+  const getOrderedRecurringRows = () =>
+    db
+      .prepare(
+        'SELECT id, title, kind, amount, cadence, anchor_day, next_day, active FROM recurring ORDER BY active DESC, next_day ASC, id ASC',
+      )
+      .all();
+
+  function validateRecurringFields(f, currency) {
+    const fields = {};
+    const title = String(f.title ?? '').trim();
+    if (!title) {
+      fields.title = 'Enter a title (for example, Rent or Salary).';
+    } else if (title.length > 60) {
+      fields.title = 'Title must be 60 characters or fewer.';
+    }
+
+    const kind = String(f.kind ?? '').trim();
+    if (kind !== 'expense' && kind !== 'income') {
+      fields.kind = 'Choose Expense or Income.';
+    }
+
+    const amountRes = parseMinor(f.amount, currency);
+    if (amountRes.error) {
+      fields.amount = amountRes.error;
+    } else if (amountRes.value <= 0) {
+      fields.amount = 'Enter an amount greater than zero.';
+    }
+
+    const cadence = String(f.cadence ?? '').trim();
+    if (!CADENCES.has(cadence)) {
+      fields.cadence = 'Choose Weekly, Biweekly, Monthly, or Yearly.';
+    }
+
+    const next_day = String(f.next_day ?? '').trim();
+    if (!isValidDay(next_day)) {
+      fields.next_day = 'Enter a valid calendar date (YYYY-MM-DD).';
+    }
+
+    if (Object.keys(fields).length > 0) failFields(fields);
+
+    return {
+      title,
+      kind,
+      amount: amountRes.value,
+      cadence,
+      next_day,
+    };
+  }
+
   function computeSummary(account, rows) {
     if (!account) return { balance: 0, monthIncome: 0, monthExpense: 0 };
     const month = today().slice(0, 7);
@@ -385,7 +481,10 @@ export function openLedger(dir) {
       const settings = account ? getSettings() : { ...DEFAULT_SETTINGS };
       const rows = account ? getActiveRows() : [];
       const { balance, monthIncome, monthExpense } = computeSummary(account, rows);
-      return { account, settings, rows, balance, monthIncome, monthExpense };
+      const recurring = account ? getOrderedRecurringRows() : [];
+      const todayIso = today();
+      const dueCount = recurring.filter((r) => r.active === 1 && r.next_day <= todayIso).length;
+      return { account, settings, rows, balance, monthIncome, monthExpense, recurring, dueCount };
     },
     exportBackup() {
       const account = getAccount();
@@ -549,6 +648,214 @@ export function openLedger(dir) {
       }
 
       throw new InputError('Refresh your settings and try again.');
+    },
+    saveUpcoming(form) {
+      const f = form instanceof URLSearchParams ? Object.fromEntries(form) : { ...form };
+      const account = getAccount();
+      if (!account) {
+        throw new InputError('Create your ledger before managing upcoming items.');
+      }
+
+      if (f.action === 'add_recurring') {
+        const { title, kind, amount, cadence, next_day } = validateRecurringFields(f, account.currency);
+        const anchor_day = Number(next_day.slice(8, 10));
+        const res = db
+          .prepare(
+            'INSERT INTO recurring (title, kind, amount, cadence, anchor_day, next_day, active) VALUES (?, ?, ?, ?, ?, ?, 1)',
+          )
+          .run(title, kind, amount, cadence, anchor_day, next_day);
+        return {
+          action: 'added',
+          rule: {
+            id: Number(res.lastInsertRowid),
+            title,
+            kind,
+            amount,
+            cadence,
+            anchor_day,
+            next_day,
+            active: 1,
+          },
+          currency: account.currency,
+          settings: getSettings(),
+        };
+      }
+
+      if (f.action === 'edit_recurring') {
+        const id = parsePositiveId(f.id);
+        if (!id) throw new InputError('Recurring item not found.');
+        const existing = db
+          .prepare(
+            'SELECT id, title, kind, amount, cadence, anchor_day, next_day, active FROM recurring WHERE id = ?',
+          )
+          .get(id);
+        if (!existing) throw new InputError('Recurring item not found.');
+
+        const { title, kind, amount, cadence, next_day } = validateRecurringFields(f, account.currency);
+        const anchor_day =
+          next_day !== existing.next_day ? Number(next_day.slice(8, 10)) : existing.anchor_day;
+
+        const res = db
+          .prepare(
+            'UPDATE recurring SET title = ?, kind = ?, amount = ?, cadence = ?, anchor_day = ?, next_day = ? WHERE id = ?',
+          )
+          .run(title, kind, amount, cadence, anchor_day, next_day, id);
+        if (!res.changes) throw new InputError('Recurring item not found.');
+
+        return {
+          action: 'updated',
+          rule: {
+            id,
+            title,
+            kind,
+            amount,
+            cadence,
+            anchor_day,
+            next_day,
+            active: existing.active,
+          },
+          currency: account.currency,
+          settings: getSettings(),
+        };
+      }
+
+      if (f.action === 'toggle_recurring') {
+        const id = parsePositiveId(f.id);
+        if (!id) throw new InputError('Recurring item not found.');
+        const existing = db
+          .prepare(
+            'SELECT id, title, kind, amount, cadence, anchor_day, next_day, active FROM recurring WHERE id = ?',
+          )
+          .get(id);
+        if (!existing) throw new InputError('Recurring item not found.');
+
+        const nextActive = existing.active ? 0 : 1;
+        db.prepare('UPDATE recurring SET active = ? WHERE id = ?').run(nextActive, id);
+        return {
+          action: nextActive ? 'resumed' : 'paused',
+          rule: { ...existing, active: nextActive },
+          currency: account.currency,
+          settings: getSettings(),
+        };
+      }
+
+      if (f.action === 'delete_recurring') {
+        const id = parsePositiveId(f.id);
+        if (!id) throw new InputError('Recurring item not found.');
+        const existing = db
+          .prepare(
+            'SELECT id, title, kind, amount, cadence, anchor_day, next_day, active FROM recurring WHERE id = ?',
+          )
+          .get(id);
+        if (!existing) throw new InputError('Recurring item not found.');
+
+        db.prepare('DELETE FROM recurring WHERE id = ?').run(id);
+        return {
+          action: 'deleted',
+          rule: existing,
+          currency: account.currency,
+          settings: getSettings(),
+        };
+      }
+
+      if (f.action === 'confirm_recurring') {
+        const id = parsePositiveId(f.id);
+        if (!id) throw new InputError('Recurring item not found.');
+
+        let confirmed;
+        db.exec('BEGIN IMMEDIATE');
+        try {
+          const rule = db
+            .prepare(
+              'SELECT id, title, kind, amount, cadence, anchor_day, next_day, active FROM recurring WHERE id = ?',
+            )
+            .get(id);
+          if (!rule) {
+            throw new InputError('Recurring item not found.');
+          }
+          if (!rule.active) {
+            throw new InputError('Paused recurring items cannot be confirmed. Resume it first.');
+          }
+
+          const todayIso = today();
+          const entryDay = rule.next_day <= todayIso ? rule.next_day : todayIso;
+          const signedAmount = rule.kind === 'expense' ? -rule.amount : rule.amount;
+          const nextDay = advanceRecurringDate(rule.next_day, rule.cadence, rule.anchor_day);
+
+          const activeRows = getActiveRows();
+          const currentSummary = computeSummary(account, activeRows);
+          const nextBalance = currentSummary.balance + signedAmount;
+          const isCurrentMonth = entryDay.startsWith(todayIso.slice(0, 7));
+          const nextMonthIncome =
+            isCurrentMonth && signedAmount > 0
+              ? currentSummary.monthIncome + signedAmount
+              : currentSummary.monthIncome;
+          const nextMonthExpense =
+            isCurrentMonth && signedAmount < 0
+              ? currentSummary.monthExpense - signedAmount
+              : currentSummary.monthExpense;
+
+          if (
+            !Number.isSafeInteger(nextBalance) ||
+            !Number.isSafeInteger(nextMonthIncome) ||
+            !Number.isSafeInteger(nextMonthExpense)
+          ) {
+            throw new InputError(
+              `Confirming ${rule.title} would put balance out of range for ${account.currency}.`,
+            );
+          }
+
+          const insertRes = db
+            .prepare('INSERT INTO entries (day, category, amount, deleted_at) VALUES (?, ?, ?, NULL)')
+            .run(entryDay, rule.title, signedAmount);
+          const entryId = Number(insertRes.lastInsertRowid);
+
+          db.prepare('UPDATE recurring SET next_day = ? WHERE id = ?').run(nextDay, rule.id);
+          db.exec('COMMIT');
+
+          confirmed = {
+            action: 'confirmed',
+            rule: { ...rule, next_day: nextDay },
+            entry: { id: entryId, day: entryDay, category: rule.title, amount: signedAmount },
+            entryDay,
+            nextDay,
+            currency: account.currency,
+            balance: nextBalance,
+            settings: getSettings(),
+          };
+        } catch (err) {
+          db.exec('ROLLBACK');
+          throw err;
+        }
+        return confirmed;
+      }
+
+      if (f.action === 'skip_recurring') {
+        const id = parsePositiveId(f.id);
+        if (!id) throw new InputError('Recurring item not found.');
+        const rule = db
+          .prepare(
+            'SELECT id, title, kind, amount, cadence, anchor_day, next_day, active FROM recurring WHERE id = ?',
+          )
+          .get(id);
+        if (!rule) throw new InputError('Recurring item not found.');
+        if (!rule.active) {
+          throw new InputError('Paused recurring items cannot be skipped. Resume it first.');
+        }
+
+        const nextDay = advanceRecurringDate(rule.next_day, rule.cadence, rule.anchor_day);
+        db.prepare('UPDATE recurring SET next_day = ? WHERE id = ?').run(nextDay, rule.id);
+        return {
+          action: 'skipped',
+          rule: { ...rule, next_day: nextDay },
+          skippedDay: rule.next_day,
+          nextDay,
+          currency: account.currency,
+          settings: getSettings(),
+        };
+      }
+
+      throw new InputError('Refresh upcoming items and try again.');
     },
     save(form) {
       const f = form instanceof URLSearchParams ? Object.fromEntries(form) : { ...form };

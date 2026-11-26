@@ -110,6 +110,7 @@ main,
 .primary-nav a {
   display: inline-flex;
   align-items: center;
+  gap: 6px;
   min-height: 44px;
   padding: 8px 12px;
   color: var(--ink);
@@ -120,6 +121,12 @@ main,
   text-transform: uppercase;
   border: 1px solid var(--rule);
   background: var(--paper);
+}
+
+.nav-badge {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
 }
 
 .primary-nav a:hover {
@@ -296,7 +303,8 @@ h2 {
   margin-bottom: 2px;
 }
 
-.kind-badge {
+.kind-badge,
+.status-badge {
   display: inline-block;
   font-size: 11px;
   font-weight: 700;
@@ -314,6 +322,44 @@ h2 {
 .kind-expense {
   background: var(--paper);
   border-style: dashed;
+}
+
+.status-overdue {
+  background: var(--red);
+  color: var(--ink-on-red);
+  border-color: var(--ink-on-red);
+}
+
+.status-due {
+  background: var(--ink);
+  color: var(--paper);
+  border-color: var(--ink);
+}
+
+.status-scheduled {
+  background: var(--paper);
+  color: var(--ink);
+  border-color: var(--ink);
+}
+
+.status-paused {
+  background: var(--desk);
+  color: var(--muted);
+  border-color: var(--muted);
+  border-style: dashed;
+}
+
+.cadence-label {
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.recurring-due {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--muted);
 }
 
 .amount {
@@ -340,10 +386,45 @@ h2 {
   background: var(--desk);
 }
 
-.transaction.is-editing {
+.recurring-card {
+  padding: 14px 0 12px;
+  border-bottom: 1px dashed var(--rule);
+}
+
+.recurring-card.is-paused {
+  padding-left: 10px;
+  border-left: 3px dashed var(--muted);
+}
+
+.transaction.is-editing,
+.recurring-card.is-editing {
   background: var(--desk);
   padding: 14px 12px;
   border: 1px solid var(--ink);
+}
+
+.rule-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.rule-actions button,
+.rule-actions .btn {
+  padding: 8px 12px;
+  font-size: 14px;
+  max-width: 100%;
+}
+
+.upcoming-note {
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  background: var(--desk);
+  border: 1px dashed var(--ink);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 
 .editor {
@@ -377,6 +458,10 @@ form {
 .delete-form,
 .undo-form {
   display: block;
+}
+
+.inline-action-form {
+  display: inline-flex;
 }
 
 .delete-form {
@@ -527,7 +612,8 @@ button:active,
 
 .setup h1,
 .page-card h1,
-.settings-header h1 {
+.settings-header h1,
+.upcoming-list h1 {
   font: 800 clamp(30px, 5vw, 44px)/1.05 var(--headline);
   margin-block: 8px 14px;
 }
