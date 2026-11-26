@@ -539,6 +539,7 @@ button:active,
   border-left: 4px solid var(--focus);
   background: var(--paper);
   color: var(--ink);
+  overflow-wrap: anywhere;
 }
 
 .notice {
@@ -553,6 +554,11 @@ button:active,
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  overflow-wrap: anywhere;
+}
+
+.notice > p {
+  min-width: 0;
 }
 
 @media (max-width: 670px) {

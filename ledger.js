@@ -56,8 +56,10 @@ function failFields(fields) {
 }
 
 function parsePositiveId(raw) {
-  const id = Number(raw);
-  return Number.isInteger(id) && id > 0 ? id : null;
+  const text = String(raw ?? '');
+  if (!/^\d+$/.test(text)) return null;
+  const id = Number(text);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
 export function openLedger(dir) {
