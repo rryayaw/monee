@@ -644,3 +644,9 @@
   font: var(--body-medium);
   color: var(--ink);
 }
+
+.inline-select {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
