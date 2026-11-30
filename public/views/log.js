@@ -8,6 +8,7 @@ import { ledgerCurrency, fmt, amountForApi, amountInputText, categoryOptions, no
 import { sectionHeader, entryRow, entryMeta } from '../ui/rows.js';
 import { dayMonth } from '../format.js';
 import { openRecurringSheet, cadenceLabel, nextMonth } from './recurring-sheet.js';
+import { openCategoriesSheet } from './categories-sheet.js';
 
 const KINDS = [
   { value: 'purchase', label: 'Purchase' },
@@ -48,6 +49,7 @@ function categoryPicker() {
       'div',
       { class: 'category-head' },
       h('span', { class: 'field-label', id: 'log-category-label' }, 'Category'),
+      h('button', { type: 'button', class: 'link-btn', onclick: () => openCategoriesSheet(form.kind) }, 'Edit categories'),
     ),
     chips({
       label: 'Category',
