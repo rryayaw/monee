@@ -1,7 +1,12 @@
 import { h } from './dom.js';
 
+// Ids are numbered in drawing order and reset before each redraw, so the same
+// control gets the same id every time and focus can be put back on it.
 let uid = 0;
 export const nextId = (prefix = 'f') => `${prefix}-${++uid}`;
+export const resetIds = () => {
+  uid = 0;
+};
 
 // kind: primary (black), secondary (outlined), text (no box) or pill (small outlined)
 export function button({ label, kind = 'secondary', onClick, type = 'button', ...rest }) {
@@ -17,9 +22,9 @@ export function segmented({ label, options, value, onChange, name = nextId('seg'
         type: 'button',
         role: 'radio',
         class: 'segment',
+        dataset: { key: `${name}:${o.value}` },
         'aria-checked': String(o.value === value),
         tabindex: o.value === value ? '0' : '-1',
-        dataset: { value: o.value },
         onclick: () => onChange(o.value),
       },
       o.label,
@@ -33,10 +38,10 @@ export function segmented({ label, options, value, onChange, name = nextId('seg'
 }
 
 // Category-style chips: pick one. `onAdd` shows a "+ New" chip at the end.
-export function chips({ label, options, value, onChange, onAdd, addLabel = '+ New' }) {
+export function chips({ label, options, value, onChange, onAdd, addLabel = '+ New', name = nextId('chips') }) {
   return h(
     'div',
-    { class: 'chips', role: 'radiogroup', 'aria-label': label, onkeydown: arrowKeys(options, value, onChange) },
+    { class: 'chips', id: name, role: 'radiogroup', 'aria-label': label, onkeydown: arrowKeys(options, value, onChange) },
     options.map((o) =>
       h(
         'button',
@@ -44,6 +49,7 @@ export function chips({ label, options, value, onChange, onAdd, addLabel = '+ Ne
           type: 'button',
           role: 'radio',
           class: 'chip',
+          dataset: { key: `${name}:${o.value}` },
           'aria-checked': String(o.value === value),
           tabindex: o.value === value || (value == null && o === options[0]) ? '0' : '-1',
           onclick: () => onChange(o.value),
@@ -51,7 +57,7 @@ export function chips({ label, options, value, onChange, onAdd, addLabel = '+ Ne
         o.label,
       ),
     ),
-    onAdd && h('button', { type: 'button', class: 'chip chip-add', onclick: onAdd }, addLabel),
+    onAdd && h('button', { type: 'button', class: 'chip chip-add', dataset: { key: `${name}:add` }, onclick: onAdd }, addLabel),
   );
 }
 
