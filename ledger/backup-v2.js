@@ -2,7 +2,7 @@ import { failFields, isPlainObject } from './errors.js';
 import { digits, formatMajorDecimal } from './money.js';
 import { CADENCES, isValidDay, today } from './dates.js';
 import { NUMBER_FORMATS, DATE_FORMATS, BIG_NUMBERS } from './settings.js';
-import { DEFAULT_CATEGORIES } from './schema.js';
+import { DEFAULT_CATEGORIES, seedCategories } from './schema.js';
 import { currency } from './currencies.js';
 import { normalizeRate } from './rates.js';
 import { csvSafeTextCell, validateBackupPayload } from './backup.js';
@@ -210,6 +210,22 @@ export function makeBackup(db) {
             .map((r) => ({ ...r })),
         },
       };
+    },
+
+    // Deletes everything, as if Monee had just been installed. Categories go
+    // back to the defaults. This can't be undone.
+    wipe() {
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        for (const t of ['entries', 'recurring', 'rates', 'categories', 'settings', 'account']) {
+          db.exec(`DELETE FROM ${t}`);
+        }
+        seedCategories(db);
+        db.exec('COMMIT');
+      } catch (err) {
+        db.exec('ROLLBACK');
+        throw err;
+      }
     },
 
     // Every entry as CSV for spreadsheets, oldest first. Text cells are

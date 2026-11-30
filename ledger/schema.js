@@ -48,7 +48,18 @@ export const DEFAULT_CATEGORIES = Object.freeze({
   income: ['Salary', 'Freelance', 'Gifts', 'Refunds', 'Interest'],
 });
 
-const hasColumn =(db, table, column) =>
+// Fills an empty categories table with the defaults (and Other for each kind).
+export function seedCategories(db) {
+  const insert = db.prepare(
+    'INSERT INTO categories (kind, name, position, is_other) VALUES (?, ?, ?, ?)',
+  );
+  for (const [kind, names] of Object.entries(DEFAULT_CATEGORIES)) {
+    names.forEach((name, i) => insert.run(kind, name, i + 1, 0));
+    insert.run(kind, 'Other', names.length + 1, 1);
+  }
+}
+
+const hasColumn = (db, table, column) =>
   db.prepare(`PRAGMA table_info(${table})`).all().some((col) => col.name === column);
 
 export const MIGRATIONS = [
@@ -71,13 +82,7 @@ export const MIGRATIONS = [
       );
       CREATE UNIQUE INDEX categories_one_other ON categories (kind) WHERE is_other = 1;
     `);
-    const insert = db.prepare(
-      'INSERT INTO categories (kind, name, position, is_other) VALUES (?, ?, ?, ?)',
-    );
-    for (const [kind, names] of Object.entries(DEFAULT_CATEGORIES)) {
-      names.forEach((name, i) => insert.run(kind, name, i + 1, 0));
-      insert.run(kind, 'Other', names.length + 1, 1);
-    }
+    seedCategories(db);
   },
 
   // 3: richer entries — what it was, its category, a note, the time and when it was logged
