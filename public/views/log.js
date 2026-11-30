@@ -1,5 +1,6 @@
 import { h } from '../ui/dom.js';
-import { segmented, chips, field, button, nextId } from '../ui/controls.js';
+import { segmented, chips, field, button } from '../ui/controls.js';
+import { amountField } from '../ui/amount.js';
 import { store } from '../store.js';
 import { api } from '../api.js';
 import { toast } from '../ui/toast.js';
@@ -24,34 +25,17 @@ function resetForm(kind) {
   errors = {};
 }
 
-// Big amount input with the currency symbol in front.
 function amountInput() {
-  const id = nextId('amount');
-  const { symbol } = ledgerCurrency();
-  return h(
-    'div',
-    { class: ['amount-field', errors.amount && 'has-error'] },
-    h('label', { class: 'field-label', for: id }, 'Amount'),
-    h(
-      'div',
-      { class: 'amount-line' },
-      h('span', { class: 'amount-symbol', 'aria-hidden': 'true' }, symbol),
-      h('input', {
-        id,
-        class: 'amount-input t-value',
-        inputmode: 'decimal',
-        autocomplete: 'off',
-        placeholder: ledgerCurrency().digits ? '0.00' : '0',
-        value: form.amount,
-        'aria-invalid': errors.amount ? 'true' : null,
-        'aria-describedby': errors.amount ? `${id}-error` : null,
-        oninput: (e) => {
-          form.amount = e.target.value;
-        },
-      }),
-    ),
-    errors.amount && h('p', { class: 'field-error', id: `${id}-error` }, errors.amount),
-  );
+  const { symbol, digits } = ledgerCurrency();
+  return amountField({
+    value: form.amount,
+    symbol,
+    digits,
+    error: errors.amount,
+    onInput: (v) => {
+      form.amount = v;
+    },
+  });
 }
 
 function categoryPicker() {

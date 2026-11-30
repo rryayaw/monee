@@ -1,6 +1,7 @@
 import { h, icon } from './dom.js';
 import { ICONS } from './icons.js';
 import { nextId } from './controls.js';
+import { captureFocus, restoreFocus } from './focus.js';
 
 // Opens a sheet over the page using the native <dialog>, which keeps focus
 // inside, closes on Escape and makes the page behind inert.
@@ -34,7 +35,9 @@ export function openSheet({ title, subtitle, render, width = 480, onClose }) {
   const sheet = {
     dialog,
     update() {
+      const focus = captureFocus(body);
       body.replaceChildren(...[].concat(render(sheet)).flat(Infinity).filter(Boolean));
+      restoreFocus(body, focus);
     },
     setTitle(text, sub) {
       titleEl.textContent = text;
