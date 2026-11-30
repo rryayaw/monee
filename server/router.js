@@ -1,3 +1,4 @@
+import { handleApi } from './api.js';
 import { handleV1 } from './v1.js';
 
 // Content Security Policy for every response. Kept strict: only same-origin
@@ -29,6 +30,10 @@ export function createHandler({ ledger, getHost }) {
       return sendText(400, 'Invalid request URL.');
     }
     const { pathname, searchParams } = parsedUrl;
+
+    if (pathname === '/api' || pathname.startsWith('/api/')) {
+      return handleApi(req, res, { ledger, host, pathname: pathname.slice(4) || '/', searchParams });
+    }
 
     return handleV1(req, res, { ledger, host, pathname, searchParams, sendText });
   };
