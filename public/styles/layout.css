@@ -215,6 +215,7 @@
   font: var(--body-medium);
   color: var(--ink);
   cursor: pointer;
+  field-sizing: content; /* as wide as the chosen value, not the longest option */
 }
 
 .metric-select:hover {
@@ -285,4 +286,79 @@
   border-radius: 4px;
   font: var(--axis);
   color: var(--muted);
+}
+
+.chart-figure {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.chart {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.chart-grid {
+  stroke: var(--rule);
+  stroke-width: 1;
+}
+
+.chart-axis {
+  font: var(--axis);
+  fill: var(--muted);
+}
+
+.chart-bar {
+  fill: var(--soft);
+}
+
+.chart-bar.over {
+  fill: var(--ink);
+}
+
+.chart-pace {
+  stroke: var(--muted);
+  stroke-width: 1.2;
+  stroke-dasharray: 4 3;
+}
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  font: var(--caption);
+  color: var(--muted);
+}
+
+.chart-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.key {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.key.under {
+  background: var(--soft);
+}
+
+.key.over {
+  background: var(--ink);
+}
+
+.key.pace {
+  height: 0;
+  width: 12px;
+  border-top: 1.5px dashed var(--muted);
+  border-radius: 0;
+}
+
+.empty.tall {
+  padding: 40px 20px;
 }
