@@ -1,5 +1,6 @@
 import { h } from '../ui/dom.js';
-import { confirmSheet } from '../ui/sheet.js';
+import { button, field } from '../ui/controls.js';
+import { openSheet, confirmSheet } from '../ui/sheet.js';
 import { toast } from '../ui/toast.js';
 import { store } from '../store.js';
 import { api } from '../api.js';
@@ -70,3 +71,61 @@ add('data', 30, () => {
     control: h('span', null, input, pill('Restore', { onclick: () => input.click(), 'aria-label': 'Restore from a backup file' })),
   });
 });
+
+// ── Danger zone ───────────────────────────────────────────────────────────
+
+function openDeleteAllSheet() {
+  let typed = '';
+  let error = null;
+  const sheet = openSheet({
+    title: 'Delete all data?',
+    subtitle: 'Every entry, recurring item, category and setting is removed. This can’t be undone.',
+    width: 440,
+    render: () => [
+      h('p', { class: 'note-box' }, 'Download a backup first if there’s any chance you’ll want this back.'),
+      field({
+        id: 'del-confirm',
+        label: 'Type DELETE to confirm',
+        value: typed,
+        autocomplete: 'off',
+        error,
+        onInput: (v) => {
+          typed = v;
+        },
+      }),
+      h(
+        'div',
+        { class: 'sheet-footer equal' },
+        button({ label: 'Keep my data', onClick: () => sheet.close() }),
+        button({
+          label: 'Delete everything',
+          kind: 'primary',
+          onClick: async () => {
+            if (typed.trim() !== 'DELETE') {
+              error = 'Type DELETE in capitals to confirm.';
+              sheet.update();
+              return;
+            }
+            try {
+              const state = await api.deleteAll();
+              sheet.close();
+              location.hash = '#home';
+              store.setData(state);
+            } catch (err) {
+              error = err.message;
+              sheet.update();
+            }
+          },
+        }),
+      ),
+    ],
+  });
+}
+
+add('danger', 10, () =>
+  row({
+    label: 'Delete all data',
+    description: 'Removes every entry, category and setting.',
+    control: pill('Delete…', { onclick: openDeleteAllSheet }),
+  }),
+);
