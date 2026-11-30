@@ -1,49 +1,60 @@
-# Monee
+# monee.
 
-A local-first personal ledger that runs on your computer. No accounts, bank connections, cloud service, runtime dependencies, or frontend build step — just a single loop: **open it, see what you have, and log what changed**.
+A private money ledger that runs on your own computer. No account, no bank linking, no cloud. Open it, see what you have, log what changed, close it.
 
 ## Start
 
-Requires Node.js `22.13+` with built-in `node:sqlite`. From the cloned repository:
+Needs Node.js 22.13 or newer (it uses the built-in `node:sqlite`). There are no packages to install.
 
 ```sh
 npm start
 ```
 
-No `npm install` is needed. To install the launcher globally from this checkout, run `npm install --global .`, then launch `monee` from any directory. For terminal-only startup without opening a browser, run:
+Monee opens in your browser at a local `http://127.0.0.1:<port>` address. Press `Ctrl+C` in the terminal to stop it.
 
-```sh
-node cli.js --no-browser
-```
+- `node cli.js --no-browser` starts it without opening the browser.
+- `MONEE_PORT=4517 npm start` uses a fixed port instead of a random one.
+- `MONEE_DATA_DIR=/some/folder npm start` keeps the ledger somewhere else.
 
-Open the printed `http://127.0.0.1:<port>` URL if your browser does not open automatically. Press `Ctrl+C` to stop.
+## What's in it
 
-## Features
+The app is a binder with four tabs. Each has a compact layout and a full-page layout, switched with the button at the top right.
 
-- **Onboarding & Ledger (`/`)**: Pick a currency (`USD`, `EUR`, `GBP`, `IDR`, or `JPY`) and a starting balance. Starting balance sets your opening position without being counted in monthly income or expense totals. Log income and expenses on the Daily Tape, edit entries inline with **Save changes** or **Cancel**, and soft-delete entries with one-click **Undo**.
-- **Upcoming Recurring Income & Subscriptions (`/upcoming`)**: Track expected income and subscriptions (`Weekly`, `Biweekly`, `Monthly`, or `Yearly`, including month-end and leap-year date clamping). Upcoming rules stay strictly separate from your actual balance and monthly totals until you confirm them (**Confirm received** / **Confirm paid**), which atomically logs a real transaction and advances the next due date. You can also **Skip**, **Edit**, **Pause** / **Resume**, or **Delete** rules. The primary nav displays a due-count badge for active items due today or overdue.
-- **Personal Settings (`/settings`)**: Customize display formatting for numbers (`US 1,234.56` or `EU 1.234,56`) and dates (`ISO`, `DD/MM/YYYY`, `MM/DD/YYYY`, or `Short`), safely adjust your starting balance without changing transactions or monthly totals, and inspect your locked ledger currency.
-- **Data, Backup & Export (`/settings`, `/backup.json`, `/export.csv`)**: Download a full versioned JSON backup (account, settings, active transactions, and recurring rules), restore atomically via `.json` file upload or pasted JSON, or export active transactions as RFC 4180 CSV with spreadsheet formula-injection neutralization.
-- **Accessible & Local-Only**: Built for WCAG 2.1 AA with zero client-side JavaScript, a strict Content Security Policy (`default-src 'none'`), `127.0.0.1` Host and Origin enforcement, skip link and semantic landmarks, high-contrast Receipt Club styling, `>= 44px` touch targets, `320px` responsive reflow, and accessible inline validation (`role="alert"`, `aria-invalid`, `aria-describedby`) and status announcements (`role="status"`).
+- **Home**: one big number (Balance by default, or allowance left, spent, earned or net), quick actions, what's coming up, a daily spending chart against your allowance, and recent entries.
+- **Log**: log a purchase or income with a category, date, time and note. Confirm recurring items when they're paid, and edit or undo anything you logged today.
+- **History**: any month's totals, spending or income by category, and every entry grouped by day, with search and filters.
+- **Settings**: currency and conversion rates, starting balance, the big number, monthly allowance, categories, backups, and Delete all.
 
-## Storage
+### How the money works
 
-The CLI prints the exact SQLite database path on startup:
+- **Your starting balance isn't income.** It sets your balance without touching monthly totals.
+- **Recurring items don't count until you confirm them.** Rent and pay show as coming up and only change your balance once you tap Confirm.
+- **Categories are yours.** Defaults are included. Add, rename, reorder or remove them; removed ones move their entries to Other.
+- **The ledger has one currency.** Changing it converts every amount at a rate you confirm first. Conversion rates for other currencies are typed in by you and dated when saved. They're never fetched.
+- **Deleting is undoable**, and you can download a full backup (`.json`) or export every entry as CSV at any time. Restoring accepts backups from Monee v1 too.
 
-- **Windows**: `%LOCALAPPDATA%\Monee\ledger.db`
-- **macOS**: `~/Library/Application Support/Monee/ledger.db`
-- **Linux**: `$XDG_DATA_HOME/Monee/ledger.db` (defaults to `~/.local/share/Monee/ledger.db`)
+## Where your data lives
 
-Set `MONEE_DATA_DIR` to point Monee at a separate directory. You can back up from **Settings → Download full backup (JSON)** at any time, or stop Monee before copying `ledger.db` directly. The database file is stored locally and is not encrypted; protect it like any other private file.
+One SQLite file, `ledger.db`:
 
-## Testing
+- Windows: `%LOCALAPPDATA%\Monee\ledger.db`
+- macOS: `~/Library/Application Support/Monee/ledger.db`
+- Linux: `$XDG_DATA_HOME/Monee/ledger.db` (usually `~/.local/share/Monee/ledger.db`)
 
-Run the full unit and end-to-end test suite (uses isolated temporary ledgers):
+It isn't encrypted, so treat it like any private file. The server only listens on `127.0.0.1`, refuses requests for any other host name, and only accepts changes from its own page.
+
+## Code
+
+| Folder | What's there |
+| --- | --- |
+| `cli.js` | Opens the ledger, starts the server, opens the browser. |
+| `ledger/` | The ledger itself, one file per area (entries, recurring, categories, settings, rates, summary, history, backup), plus schema migrations. |
+| `server/` | The JSON API under `/api` and the static file server for `public/`. |
+| `public/` | The app: plain ES modules and CSS, no build step. Styles follow the Figma "Minimal" design tokens. |
+| `test/` | `node --test` suites for the ledger, the API and the client's formatting. |
 
 ```sh
 npm test
 ```
 
-## Scope
-
-Monee focuses on manual daily tracking, recurring reminders with explicit confirmation, personal formatting, and portable local backups. Bank sync, multi-currency conversion, category budgets, investments, and charts are intentionally out of scope.
+The v1 spec is kept in `docs/v1-workflows.md` for reference.
