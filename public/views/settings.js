@@ -51,7 +51,8 @@ export async function saveSetting(patch, message) {
   }
 }
 
-// Each group's rows. Later features fill in more of them.
+// Each group's rows: functions returning a row, with an `order` to sort by.
+// The settings sheets register theirs here.
 export const ROWS = {
   ledger: [],
   home: [],
@@ -60,10 +61,12 @@ export const ROWS = {
   danger: [],
 };
 
+const rowsOf = (name) => [...ROWS[name]].sort((a, b) => a.order - b.order).map((r) => r());
+
 export function renderSettings() {
   const { settings, categories } = store.data;
   const homeRows = [
-    ...ROWS.home.map((r) => r()),
+    ...rowsOf('home'),
     row({
       label: 'Start in full page',
       description: 'Open in the full-page layout.',
@@ -102,11 +105,11 @@ export function renderSettings() {
     h(
       'div',
       { class: 'settings-groups' },
-      ROWS.ledger.length > 0 && group('Ledger', 'The basics every number depends on.', ROWS.ledger.map((r) => r()), 'set-ledger'),
+      ROWS.ledger.length > 0 && group('Ledger', 'The basics every number depends on.', rowsOf('ledger'), 'set-ledger'),
       group('Home', 'What you see first when Monee opens.', homeRows, 'set-home'),
       group('Categories', 'Sort purchases and income your way. Defaults are included.', categoryRows, 'set-categories'),
-      ROWS.data.length > 0 && group('Data and backup', 'Everything stays on this device. No account, no sync.', ROWS.data.map((r) => r()), 'set-data'),
-      ROWS.danger.length > 0 && group('Danger zone', 'These can’t be undone.', ROWS.danger.map((r) => r()), 'set-danger'),
+      ROWS.data.length > 0 && group('Data and backup', 'Everything stays on this device. No account, no sync.', rowsOf('data'), 'set-data'),
+      ROWS.danger.length > 0 && group('Danger zone', 'These can’t be undone.', rowsOf('danger'), 'set-danger'),
     ),
     h('p', { class: 'settings-foot t-caption muted' }, wordmark(), ' 2.0 · local ledger'),
   );

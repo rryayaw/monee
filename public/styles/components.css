@@ -606,3 +606,30 @@
   align-items: flex-end;
   gap: 12px;
 }
+
+/* Radio list (Big number shows) */
+.radio-list {
+  border-top: 1px solid var(--rule);
+}
+
+.radio-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--rule);
+  cursor: pointer;
+}
+
+.radio-row input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+.radio-value {
+  font: var(--body-medium);
+  white-space: nowrap;
+}
