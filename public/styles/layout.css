@@ -591,3 +591,68 @@
     display: flex;
   }
 }
+
+/* Settings: cardless groups with a hairline on top, flush rows */
+.page-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.settings-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 36px;
+}
+
+.setting-group {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.group-head {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.group-rows {
+  border-top: 1px solid var(--ink);
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  min-height: 56px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+}
+
+button.setting-row:hover {
+  background: var(--subtle);
+}
+
+.setting-value {
+  font: var(--label);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.chevron {
+  display: inline-flex;
+  color: var(--muted);
+}
+
+.settings-foot {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.settings-foot .wordmark {
+  font: 600 12px / 1 var(--font);
+}
