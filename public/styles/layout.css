@@ -570,3 +570,24 @@
 .entries-foot .spacer {
   flex: 1;
 }
+
+.history-left,
+.history-right {
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+}
+
+/* Full page: the month's numbers on the left, its entries on the right */
+.is-expanded .view-history {
+  display: grid;
+  grid-template-columns: minmax(300px, 440px) minmax(0, 1fr);
+  gap: 0 56px;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .is-expanded .view-history {
+    display: flex;
+  }
+}
