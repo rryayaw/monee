@@ -1,6 +1,6 @@
 {
   "name": "monee-local-ledger",
-  "version": "0.1.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -19,5 +19,6 @@
     "ledger/",
     "server/",
     "public/"
-  ]
+  ],
+  "description": "A private, local-first money ledger."
 }
