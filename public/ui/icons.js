@@ -1,0 +1,15 @@
+// Stroke icon paths on a 16×16 grid, used with icon() from dom.js.
+export const ICONS = {
+  // arrows out to the corners
+  maximize: ['M9.5 2.5h4v4', 'M13.5 2.5 9 7', 'M6.5 13.5h-4v-4', 'M2.5 13.5 7 9'],
+  // arrows in from the corners
+  minimize: ['M13.5 6.5h-4v-4', 'M9.5 6.5 14 2', 'M2.5 9.5h4v4', 'M6.5 9.5 2 14'],
+  close: ['M4 4l8 8', 'M12 4l-8 8'],
+  chevronRight: ['M6 3.5 10.5 8 6 12.5'],
+  chevronLeft: ['M10 3.5 5.5 8 10 12.5'],
+  chevronDown: ['M3.5 6 8 10.5 12.5 6'],
+  plus: ['M8 3v10', 'M3 8h10'],
+  search: ['M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10Z', 'M14 14l-3.5-3.5'],
+  grip: ['M6 4h.01', 'M10 4h.01', 'M6 8h.01', 'M10 8h.01', 'M6 12h.01', 'M10 12h.01'],
+  arrowRight: ['M3 8h10', 'M9 4l4 4-4 4'],
+};

@@ -1,4 +1,5 @@
-import { h, mount } from './ui/dom.js';
+import { h, mount, icon } from './ui/dom.js';
+import { ICONS } from './ui/icons.js';
 import { api } from './api.js';
 import { store } from './store.js';
 import { binder, tabFromHash, TABS } from './ui/binder.js';
@@ -8,6 +9,23 @@ const root = document.getElementById('app');
 function placeholder(tab) {
   const label = TABS.find((t) => t.id === tab).label;
   return h('h1', { class: 't-page-title' }, label);
+}
+
+// Switches between the one-column card and the full-page layout.
+function layoutToggle(expanded) {
+  // One fixed name with aria-pressed, so screen readers announce "Full page, toggle button, pressed".
+  return h(
+    'button',
+    {
+      class: 'icon-btn',
+      type: 'button',
+      title: expanded ? 'Back to compact' : 'Full page',
+      'aria-label': 'Full page',
+      'aria-pressed': String(expanded),
+      onclick: () => store.setUi({ expanded: !store.ui.expanded }),
+    },
+    icon(expanded ? ICONS.minimize : ICONS.maximize),
+  );
 }
 
 function render() {
@@ -22,6 +40,7 @@ function render() {
       tab: ui.tab,
       expanded: ui.expanded,
       today: data.today,
+      actions: layoutToggle(ui.expanded),
       content: placeholder(ui.tab),
     }),
   );
