@@ -198,3 +198,25 @@
 .big-value.money-in .big-symbol {
   color: inherit;
 }
+
+.metric-chip {
+  align-self: flex-start;
+}
+
+.metric-select {
+  appearance: none;
+  min-height: 27px;
+  padding: 4px 28px 4px 11px;
+  border: 1px solid var(--rule);
+  border-radius: var(--pill);
+  background: var(--surface)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23111111' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E")
+    no-repeat right 9px center / 12px;
+  font: var(--body-medium);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.metric-select:hover {
+  background-color: var(--subtle);
+}

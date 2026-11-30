@@ -76,6 +76,31 @@ function bigValue(id, s) {
 
 let peek = null; // a metric shown just for now, without changing the default
 
+// The chip above the big number. Picking another value shows it until you
+// leave Home; the default stays whatever Settings says.
+function metricPicker(current, s) {
+  return h(
+    'label',
+    { class: 'metric-chip' },
+    h('span', { class: 'visually-hidden' }, 'Show '),
+    h(
+      'select',
+      {
+        class: 'metric-select',
+        onchange: (e) => {
+          peek = e.target.value === store.data.settings.bigNumber ? null : e.target.value;
+          store.setUi({});
+        },
+      },
+      METRICS.map((m) => {
+        const v = metricValue(m.id, s);
+        const text = v === null ? `${m.label} · off` : `${m.label} · ${fmt(v, { signed: SIGNED.has(m.id) })}`;
+        return h('option', { value: m.id, selected: m.id === current }, m.id === current ? m.label : text);
+      }),
+    ),
+  );
+}
+
 function overview() {
   const s = store.data.summary;
   const id = peek ?? store.data.settings.bigNumber;
@@ -83,7 +108,13 @@ function overview() {
   return h(
     'section',
     { class: 'overview', 'aria-label': 'Overview' },
-    h('div', { class: 'big' }, h('p', { class: 'metric-name t-small muted' }, metric.label), bigValue(metric.id, s), h('p', { class: 't-small muted' }, caption(metric.id, s))),
+    h(
+      'div',
+      { class: 'big' },
+      metricPicker(metric.id, s),
+      bigValue(metric.id, s),
+      h('p', { class: 't-small muted' }, caption(metric.id, s)),
+    ),
   );
 }
 
