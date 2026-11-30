@@ -1,0 +1,112 @@
+/* The binder: a row of tabs sitting on a card. */
+.binder {
+  width: min(var(--compact-width), calc(100vw - 24px));
+  margin: 56px auto 64px;
+}
+
+.binder.is-expanded {
+  width: min(var(--expanded-width), calc(100vw - 32px));
+}
+
+.tabs {
+  display: flex;
+  align-items: flex-end;
+  max-width: 536px;
+  position: relative;
+  z-index: 1;
+}
+
+.tab {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 40px;
+  margin-right: -1.5px;
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--hairline);
+  border-bottom: 0;
+  border-radius: var(--radius-tab) var(--radius-tab) 0 0;
+  background: var(--page);
+  color: var(--muted);
+  font: 500 15px / 1.2 var(--font);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.tab:hover {
+  color: var(--ink);
+}
+
+.tab[aria-current='page'] {
+  height: 54px;
+  background: var(--surface);
+  color: var(--ink);
+  /* sits over the card's top border so tab and card read as one sheet */
+  margin-bottom: -1px;
+  padding-bottom: 1px;
+  z-index: 2;
+}
+
+/* a touch of blue on the tab you're on */
+.tab[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  left: 0;
+  right: 0;
+  height: 3px;
+  border-radius: var(--radius-tab) var(--radius-tab) 0 0;
+  background: var(--blue);
+}
+
+.card {
+  position: relative;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: 0 var(--radius-card) var(--radius-card) var(--radius-card);
+  padding: var(--card-pad);
+  display: flex;
+  flex-direction: column;
+  gap: var(--section-gap);
+}
+
+.card-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+}
+
+.wordmark {
+  font: 600 18px / 1.2 var(--font);
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.wordmark .dot {
+  color: var(--blue);
+}
+
+.card-header .today {
+  color: var(--muted);
+  font: var(--body);
+}
+
+.card-header .spacer {
+  flex: 1;
+}
+
+@media (max-width: 560px) {
+  .binder {
+    margin-top: 16px;
+  }
+  .card {
+    padding: 18px 16px 22px;
+  }
+  .tab {
+    padding: 0 10px;
+    font-size: 14px;
+  }
+}
