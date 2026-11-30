@@ -313,8 +313,7 @@ export function renderLog() {
     'div',
     { class: 'view view-log' },
     h('h1', { class: 'visually-hidden' }, 'Log'),
-    logForm(),
-    recurringList(),
-    loggedToday(),
+    h('div', { class: 'log-main' }, logForm()),
+    h('div', { class: 'log-side' }, recurringList(), loggedToday()),
   );
 }

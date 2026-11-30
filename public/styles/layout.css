@@ -148,3 +148,23 @@
   font: var(--body-medium);
   color: var(--ink);
 }
+
+.log-side {
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+}
+
+/* Full page: the form on the left, what's due and what's logged on the right */
+.is-expanded .view-log {
+  display: grid;
+  grid-template-columns: minmax(0, 520px) minmax(0, 1fr);
+  gap: 0 56px;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .is-expanded .view-log {
+    display: flex;
+  }
+}
