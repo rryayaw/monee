@@ -27,7 +27,7 @@ export function binder({ tab, expanded, today, actions = [], content }) {
       'nav',
       { class: 'tabs', 'aria-label': 'Sections' },
       TABS.map((t) =>
-        h('a', { class: 'tab', href: `#${t.id}`, 'aria-current': t.id === current.id ? 'page' : null }, t.label),
+        h('a', { class: 'tab', href: `#${t.id}`, dataset: { key: `tab-${t.id}` }, 'aria-current': t.id === current.id ? 'page' : null }, t.label),
       ),
     ),
     h(
