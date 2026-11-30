@@ -299,3 +299,111 @@
 .row-amount.money-in {
   font: var(--body-medium);
 }
+
+/* Sheets (native dialog) */
+.sheet {
+  max-height: calc(100vh - 48px);
+  padding: 25px;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-sheet);
+  overflow: auto;
+}
+
+.sheet::backdrop {
+  background: var(--scrim);
+}
+
+.sheet-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 22px;
+}
+
+.sheet-titles {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sheet-title {
+  font: var(--title);
+  letter-spacing: -0.02em;
+}
+
+.sheet-subtitle {
+  font: var(--small);
+  color: var(--muted);
+}
+
+.sheet-body {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.sheet-footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: flex-end;
+  padding-top: 4px;
+}
+
+.sheet-footer .push {
+  margin-right: auto;
+}
+
+.sheet-footer.equal > * {
+  flex: 1;
+}
+
+/* Info box: soft grey note */
+.note-box {
+  padding: 12px 14px;
+  border-radius: var(--radius-small);
+  background: var(--subtle);
+  font: var(--small);
+  color: var(--muted);
+}
+
+/* Toast */
+.toast-region {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 100;
+  width: min(480px, calc(100vw - 24px));
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 16px;
+  border-radius: var(--radius-control);
+  background: var(--ink);
+  color: var(--surface);
+  font: var(--body);
+  box-shadow: var(--shadow-sheet);
+}
+
+.toast-message {
+  flex: 1;
+}
+
+.toast-action {
+  font: var(--body-medium);
+  color: var(--surface);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.toast-action:focus-visible {
+  box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px var(--surface);
+}

@@ -1,0 +1,102 @@
+import { h, icon } from './dom.js';
+import { ICONS } from './icons.js';
+import { nextId } from './controls.js';
+
+// Opens a sheet over the page using the native <dialog>, which keeps focus
+// inside, closes on Escape and makes the page behind inert.
+//
+//   const sheet = openSheet({ title: 'Edit entry', subtitle, render: (sheet) => [...nodes] });
+//   sheet.update()   // redraw the body after state changes
+//   sheet.close()
+export function openSheet({ title, subtitle, render, width = 480, onClose }) {
+  const opener = document.activeElement;
+  const titleId = nextId('sheet-title');
+  const body = h('div', { class: 'sheet-body' });
+  const subtitleEl = h('p', { class: 'sheet-subtitle' });
+  const titleEl = h('h2', { class: 'sheet-title', id: titleId }, title);
+
+  const dialog = h(
+    'dialog',
+    { class: 'sheet', 'aria-labelledby': titleId, style: { width: `min(${width}px, calc(100vw - 24px))` } },
+    h(
+      'div',
+      { class: 'sheet-head' },
+      h('div', { class: 'sheet-titles' }, titleEl, subtitleEl),
+      h(
+        'button',
+        { type: 'button', class: 'icon-btn round', 'aria-label': 'Close', onclick: () => sheet.close() },
+        icon(ICONS.close),
+      ),
+    ),
+    body,
+  );
+
+  const sheet = {
+    dialog,
+    update() {
+      body.replaceChildren(...[].concat(render(sheet)).flat(Infinity).filter(Boolean));
+    },
+    setTitle(text, sub) {
+      titleEl.textContent = text;
+      sheet.setSubtitle(sub);
+    },
+    setSubtitle(text) {
+      subtitleEl.textContent = text ?? '';
+      subtitleEl.hidden = !text;
+    },
+    close() {
+      if (dialog.open) dialog.close();
+    },
+  };
+
+  dialog.addEventListener('close', () => {
+    dialog.remove();
+    onClose?.();
+    if (opener && document.contains(opener)) opener.focus();
+  });
+  // clicking the dimmed area outside the sheet closes it
+  dialog.addEventListener('click', (e) => {
+    if (e.target === dialog) sheet.close();
+  });
+
+  sheet.setSubtitle(subtitle);
+  sheet.update();
+  document.body.append(dialog);
+  dialog.showModal();
+  // start on the first field rather than the close button
+  dialog.querySelector('.sheet-body input, .sheet-body [autofocus]')?.focus();
+  return sheet;
+}
+
+// A small confirmation sheet. Resolves true when confirmed.
+export function confirmSheet({ title, message, detail, confirmLabel, cancelLabel = 'Cancel' }) {
+  return new Promise((resolve) => {
+    let result = false;
+    const sheet = openSheet({
+      title,
+      width: 420,
+      onClose: () => resolve(result),
+      render: () => [
+        detail,
+        message && h('p', { class: 't-small muted' }, message),
+        h(
+          'div',
+          { class: 'sheet-footer equal' },
+          h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => sheet.close() }, cancelLabel),
+          h(
+            'button',
+            {
+              type: 'button',
+              class: 'btn btn-primary',
+              onclick: () => {
+                result = true;
+                sheet.close();
+              },
+            },
+            confirmLabel,
+          ),
+        ),
+      ],
+    });
+  });
+}
