@@ -1,0 +1,93 @@
+/* Reset, page background and the Minimal type scale as utility classes. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--page);
+  color: var(--ink);
+  font: var(--body);
+  font-feature-settings: 'tnum' 1, 'cv11' 1;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+figure {
+  margin: 0;
+}
+
+ul,
+ol {
+  padding: 0;
+  list-style: none;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+
+:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+  border-radius: var(--radius-small);
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.loading {
+  padding: 48px 24px;
+  text-align: center;
+  color: var(--muted);
+}
+
+/* Type scale. Large numbers are tightened as in Figma (-3% / -2%). */
+.t-display { font: var(--display); letter-spacing: -0.03em; }
+.t-value { font: var(--value); letter-spacing: -0.03em; }
+.t-page-title { font: var(--page-title); letter-spacing: -0.02em; }
+.t-title { font: var(--title); letter-spacing: -0.02em; }
+.t-section { font: var(--section); letter-spacing: -0.01em; }
+.t-label { font: var(--label); }
+.t-heading { font: var(--heading); }
+.t-body { font: var(--body); }
+.t-body-medium { font: var(--body-medium); }
+.t-small { font: var(--small); }
+.t-caption { font: var(--caption); }
+.t-axis { font: var(--axis); }
+
+.muted { color: var(--muted); }
+.money-in { color: var(--blue); }
