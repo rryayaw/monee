@@ -47,7 +47,9 @@ export async function handleApi(req, res, { ledger, host, pathname, searchParams
       // Only pages served by this Monee may change data.
       if (req.headers.origin !== `http://${host}`) throw new HttpError(403, 'Invalid origin.');
       const type = req.headers['content-type']?.split(';')[0]?.trim().toLowerCase();
-      if (req.method !== 'DELETE' && type !== 'application/json') {
+      // Requests without a body (Undo, Confirm, Delete…) need no content type.
+      const hasBody = Number(req.headers['content-length'] ?? 0) > 0 || req.headers['transfer-encoding'];
+      if (hasBody && type !== 'application/json') {
         throw new HttpError(415, 'Send JSON (Content-Type: application/json).');
       }
     }
