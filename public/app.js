@@ -4,6 +4,7 @@ import { api } from './api.js';
 import { store } from './store.js';
 import { binder, tabFromHash, TABS } from './ui/binder.js';
 import { resetIds } from './ui/controls.js';
+import { captureFocus, restoreFocus } from './ui/focus.js';
 import { renderLog } from './views/log.js';
 
 const VIEWS = { log: renderLog };
@@ -32,37 +33,9 @@ function layoutToggle(expanded) {
   );
 }
 
-// Remembers the focused control (and caret) so a redraw doesn't steal focus.
-function captureFocus() {
-  const el = document.activeElement;
-  if (!el || el === document.body || !root.contains(el)) return null;
-  return {
-    key: el.dataset?.key,
-    id: el.id,
-    start: el.selectionStart ?? null,
-    end: el.selectionEnd ?? null,
-  };
-}
-
-function restoreFocus(saved) {
-  if (!saved) return;
-  const el =
-    (saved.key && root.querySelector(`[data-key="${CSS.escape(saved.key)}"]`)) ||
-    (saved.id && document.getElementById(saved.id));
-  if (!el) return;
-  el.focus({ preventScroll: true });
-  if (saved.start !== null && typeof el.setSelectionRange === 'function') {
-    try {
-      el.setSelectionRange(saved.start, saved.end);
-    } catch {
-      // date/time inputs have no caret
-    }
-  }
-}
-
 function render() {
   const { data, ui } = store;
-  const focus = captureFocus();
+  const focus = captureFocus(root);
   resetIds();
   if (!data.ready) {
     mount(root, h('p', { class: 'loading' }, 'Let’s set up your ledger.'));
@@ -78,7 +51,7 @@ function render() {
       content: (VIEWS[ui.tab] ?? placeholder)(ui.tab),
     }),
   );
-  restoreFocus(focus);
+  restoreFocus(root, focus);
 }
 
 function syncTab() {
