@@ -500,3 +500,19 @@
 .summary-box strong {
   font: var(--body-medium);
 }
+
+/* A recurring row with its Confirm button beside the amount */
+.recurring-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.recurring-item .row {
+  border-bottom: 0;
+}
+
+.recurring-item .confirm-btn {
+  flex: none;
+}

@@ -4,8 +4,10 @@ import { amountField } from '../ui/amount.js';
 import { store } from '../store.js';
 import { api } from '../api.js';
 import { toast } from '../ui/toast.js';
-import { ledgerCurrency, fmt, amountForApi, categoryOptions, nowTime, load, entriesChanged } from './common.js';
+import { ledgerCurrency, fmt, amountForApi, amountInputText, categoryOptions, nowTime, load, entriesChanged } from './common.js';
 import { sectionHeader, entryRow, entryMeta } from '../ui/rows.js';
+import { dayMonth } from '../format.js';
+import { openRecurringSheet, cadenceLabel } from './recurring-sheet.js';
 
 const KINDS = [
   { value: 'purchase', label: 'Purchase' },
@@ -171,6 +173,77 @@ export function logForm() {
   );
 }
 
+async function confirmItem(item) {
+  try {
+    const res = await api.confirmRecurring(item.id);
+    entriesChanged({ summary: res.summary, recurring: res.recurring });
+    toast(`${item.title} ${item.kind === 'income' ? 'received' : 'paid'} · ${fmt(res.entry.amount, { signed: res.entry.amount > 0 })}`, {
+      action: 'Undo',
+      onAction: async () => {
+        // Undo removes the logged entry; the due date has already moved on, so put it back.
+        const undone = await api.deleteEntry(res.entry.id);
+        const back = await api.updateRecurring(item.id, { ...item, amount: amountInputText(item.amount) });
+        entriesChanged({ summary: undone.summary, recurring: back.recurring });
+        toast(`${item.title} is due again`);
+      },
+    });
+  } catch (err) {
+    toast(err.message);
+  }
+}
+
+// Recurring items: due ones get a Confirm button. Tapping a row edits it.
+export function recurringList({ limit } = {}) {
+  const items = store.data.recurring ?? [];
+  const { today } = store.data;
+  const thisYear = Number(today.slice(0, 4));
+  const currency = ledgerCurrency();
+  const { numberFormat } = store.data.settings;
+  const shown = limit ? items.slice(0, limit) : items;
+  return h(
+    'section',
+    { class: 'stack', 'aria-labelledby': 'recurring-title' },
+    sectionHeader('Recurring', 'counts once confirmed', { id: 'recurring-title' }),
+    shown.length
+      ? h(
+          'ul',
+          { class: 'rows' },
+          shown.map((item) => {
+            const signed = item.kind === 'purchase' ? -item.amount : item.amount;
+            const when = !item.active
+              ? 'paused'
+              : item.due
+                ? item.nextDay < today
+                  ? `overdue since ${dayMonth(item.nextDay, thisYear)}`
+                  : 'due today'
+                : `due ${dayMonth(item.nextDay, thisYear)}`;
+            const meta = [item.categoryName, cadenceLabel(item.cadence).toLowerCase(), when].filter(Boolean).join(' · ');
+            return h(
+              'li',
+              { class: 'recurring-item' },
+              entryRow(
+                { title: item.title, amount: signed },
+                { currency, numberFormat, meta, onOpen: () => openRecurringSheet(item) },
+              ),
+              item.due &&
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    class: 'btn btn-pill confirm-btn',
+                    'aria-label': `Confirm ${item.title} ${item.kind === 'income' ? 'received' : 'paid'}`,
+                    onclick: () => confirmItem(item),
+                  },
+                  'Confirm',
+                ),
+            );
+          }),
+        )
+      : h('p', { class: 'empty' }, h('strong', null, 'No recurring items'), 'Rent, pay, subscriptions. They wait here until you confirm them, so your balance stays real.'),
+    h('div', null, button({ label: '+ Add recurring', kind: 'text', onClick: () => openRecurringSheet() })),
+  );
+}
+
 // Everything dated today, newest first. Tapping a row opens Edit entry.
 function loggedToday() {
   const { today } = store.data;
@@ -208,6 +281,7 @@ export function renderLog() {
     { class: 'view view-log' },
     h('h1', { class: 'visually-hidden' }, 'Log'),
     logForm(),
+    recurringList(),
     loggedToday(),
   );
 }
