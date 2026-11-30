@@ -140,6 +140,11 @@ export const MIGRATIONS = [
          );
     `);
   },
+
+  // 7: the date the starting balance was true on ("as of")
+  (db) => {
+    db.exec('ALTER TABLE account ADD COLUMN opening_day TEXT');
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
