@@ -5,10 +5,14 @@ import { api } from '../api.js';
 import { monthYear, dayMonth } from '../format.js';
 import { fmt, load } from './common.js';
 import { segmented, button } from '../ui/controls.js';
-import { sectionHeader } from '../ui/rows.js';
+import { sectionHeader, entryRow, entryMeta } from '../ui/rows.js';
+import { ledgerCurrency } from './common.js';
+import { shortDate } from '../format.js';
+import { openEntrySheet } from './entry-sheet.js';
 
 // Which month (allowance period) is on screen: any day inside it.
-const view = { day: null, catKind: 'purchase', showAllCats: false };
+const view = { day: null, catKind: 'purchase', showAllCats: false, pages: 1 };
+const PAGE = 20;
 
 const addDays = (iso, n) => {
   const [y, m, d] = iso.split('-').map(Number);
@@ -143,6 +147,59 @@ function byCategory(data) {
   );
 }
 
+function entriesData(period) {
+  const key = [period.start, period.end, view.pages, store.data.entriesVersion ?? 0].join(':');
+  return load('history:entries', key, () => api.history({ start: period.start, end: period.end, limit: PAGE * view.pages }));
+}
+
+// Every entry in the month, newest first, under a header per day with the day's net.
+function entriesList(period) {
+  const slot = entriesData(period);
+  const page = slot.value;
+  const entries = page?.entries ?? [];
+  const currency = ledgerCurrency();
+  const { numberFormat } = store.data.settings;
+  const groups = [];
+  for (const e of entries) {
+    if (groups.at(-1)?.day !== e.day) groups.push({ day: e.day, entries: [] });
+    groups.at(-1).entries.push(e);
+  }
+  return h(
+    'section',
+    { class: 'stack', 'aria-labelledby': 'entries-title' },
+    sectionHeader('Entries', 'newest first', { id: 'entries-title' }),
+    groups.length
+      ? groups.map((g) => {
+          const net = page.dayTotals[g.day] ?? 0;
+          return h(
+            'div',
+            { class: 'day-group' },
+            h(
+              'h3',
+              { class: 'day-head' },
+              h('span', null, shortDate(g.day)),
+              h('span', { class: net > 0 ? 'money-in' : null }, fmt(net, { signed: net > 0 })),
+            ),
+            h(
+              'ul',
+              { class: 'rows' },
+              g.entries.map((e) =>
+                h('li', null, entryRow(e, { currency, numberFormat, meta: entryMeta(e), onOpen: openEntrySheet })),
+              ),
+            ),
+          );
+        })
+      : !slot.loading &&
+          h(
+            'div',
+            { class: 'empty' },
+            h('strong', null, 'No entries this month'),
+            'Everything you log shows up here, grouped by day.',
+            h('a', { class: 'btn btn-secondary', href: '#log' }, 'Go to Log'),
+          ),
+  );
+}
+
 export function renderHistory() {
   const slot = monthData();
   const data = slot.value;
@@ -152,6 +209,7 @@ export function renderHistory() {
     h('h1', { class: 'visually-hidden' }, 'History'),
     data && h('div', { class: 'history-summary' }, monthSwitcher(data.summary, undefined), stats(data.summary)),
     data && byCategory(data),
+    data && entriesList(data.summary.period),
   );
 }
 
