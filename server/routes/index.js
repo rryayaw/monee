@@ -7,3 +7,4 @@ import './categories.js';
 import './settings.js';
 import './rates.js';
 import './history.js';
+import './backup.js';
