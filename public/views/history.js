@@ -304,12 +304,16 @@ export function renderHistory() {
     data &&
       h(
         'div',
-        { class: 'history-summary' },
-        monthSwitcher(data.summary, filtersOn() ? undefined : entriesData(data.summary.period).value?.total),
-        stats(data.summary),
+        { class: 'history-left' },
+        h(
+          'div',
+          { class: 'history-summary' },
+          monthSwitcher(data.summary, filtersOn() ? undefined : entriesData(data.summary.period).value?.total),
+          stats(data.summary),
+        ),
+        byCategory(data),
       ),
-    data && byCategory(data),
-    data && entriesList(data.summary.period),
+    data && h('div', { class: 'history-right' }, entriesList(data.summary.period)),
   );
 }
 
