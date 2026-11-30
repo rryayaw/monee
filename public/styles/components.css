@@ -309,7 +309,8 @@
   background: var(--surface);
   color: var(--ink);
   box-shadow: var(--shadow-sheet);
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 .sheet::backdrop {
@@ -486,4 +487,16 @@
 
 .grow {
   flex: 1;
+}
+
+.summary-box {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--ink);
+  font: var(--body);
+}
+
+.summary-box strong {
+  font: var(--body-medium);
 }

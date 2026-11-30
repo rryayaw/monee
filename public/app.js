@@ -5,7 +5,10 @@ import { store } from './store.js';
 import { binder, tabFromHash, TABS } from './ui/binder.js';
 import { resetIds } from './ui/controls.js';
 import { captureFocus, restoreFocus } from './ui/focus.js';
-import { renderLog } from './views/log.js';
+import { renderLog, setEntryOpener } from './views/log.js';
+import { openEntrySheet } from './views/entry-sheet.js';
+
+setEntryOpener(openEntrySheet);
 
 const VIEWS = { log: renderLog };
 
