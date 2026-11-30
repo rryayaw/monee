@@ -174,6 +174,19 @@ export const MIGRATIONS = [
         CHECK (start_expanded IN (0, 1));
     `);
   },
+
+  // 10: conversion rates the user types in (never fetched), and when they last changed them
+  (db) => {
+    db.exec(`
+      CREATE TABLE rates (
+        code TEXT PRIMARY KEY CHECK (length(code) = 3 AND code = upper(code)),
+        per_unit TEXT NOT NULL,
+        position INTEGER NOT NULL
+      );
+      ALTER TABLE settings ADD COLUMN rates_updated_at TEXT;
+      ALTER TABLE settings ADD COLUMN show_converted TEXT;
+    `);
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

@@ -8,6 +8,7 @@ import { makeAccount } from './ledger/account.js';
 import { makeCategories } from './ledger/categories.js';
 import { makeEntries } from './ledger/entries.js';
 import { makeRecurring } from './ledger/recurring.js';
+import { makeRates } from './ledger/rates.js';
 import { NUMBER_FORMATS, DATE_FORMATS, DEFAULT_SETTINGS, makeSettings } from './ledger/settings.js';
 import { csvSafeTextCell, validateBackupPayload } from './ledger/backup.js';
 import { CADENCES, CADENCE_HINT, today, isValidDay, advanceRecurringDate } from './ledger/dates.js';
@@ -44,6 +45,7 @@ export function openLedger(dir) {
   const entries = makeEntries(db, { categories, getAccount });
   const recurring = makeRecurring(db, { categories, entries, getAccount });
   const settings = makeSettings(db, { getAccount });
+  const rates = makeRates(db, { getAccount });
 
   const getSettings = () => {
     const row = db.prepare('SELECT number_format, date_format FROM settings WHERE id = 1').get();
@@ -143,6 +145,7 @@ export function openLedger(dir) {
     entries,
     recurring,
     settings,
+    rates,
     state() {
       const account = getAccount() ?? null;
       const settings = account ? getSettings() : { ...DEFAULT_SETTINGS };
