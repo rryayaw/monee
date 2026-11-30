@@ -1,0 +1,91 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { tempLedger } from '../helpers.js';
+
+function filled() {
+  const t = tempLedger();
+  const { ledger } = t;
+  ledger.account.setup({ currency: 'USD', opening: '1500', openingDay: '2026-11-01' });
+  const pets = ledger.categories.create({ kind: 'purchase', name: 'Pets' });
+  ledger.entries.create({ kind: 'purchase', amount: '12', title: 'Kibble', categoryId: pets.id, day: '2026-11-20', time: '18:05', note: 'big bag' });
+  ledger.entries.create({ kind: 'income', amount: '350', title: 'Logo', day: '2026-11-21' });
+  const gone = ledger.entries.create({ kind: 'purchase', amount: '1', title: 'Gone', day: '2026-11-21' });
+  ledger.entries.remove(gone.id);
+  ledger.recurring.create({ kind: 'purchase', title: 'Rent', amount: '900', cadence: 'quarterly', nextDay: '2026-12-01', note: 'flat' });
+  ledger.settings.update({ numberFormat: 'space', allowance: '1800', allowanceStartDay: 15, allowanceRollover: true, bigNumber: 'net_month' });
+  ledger.rates.save([{ code: 'EUR', perUnit: '0.92' }]);
+  ledger.rates.setShowConverted('EUR');
+  return t;
+}
+
+test('a v2 backup round-trips everything except deleted entries', () => {
+  const a = filled();
+  const b = tempLedger();
+  try {
+    const backup = a.ledger.backup.export();
+    assert.equal(backup.version, 2);
+    assert.equal(backup.entries.length, 2, 'deleted entries are not exported');
+
+    const result = b.ledger.backup.restore(JSON.stringify(backup));
+    assert.deepEqual([result.version, result.entries, result.recurring], [2, 2, 1]);
+
+    const again = b.ledger.backup.export();
+    delete backup.exported_at;
+    delete again.exported_at;
+    assert.deepEqual(again, backup);
+    assert.equal(b.ledger.summary.get({ day: '2026-11-28' }).balance, 150000 - 1200 + 35000);
+    assert.equal(b.ledger.rates.get().showConverted, 'EUR');
+    assert.equal(b.ledger.categories.list('purchase').at(-2).name, 'Pets');
+  } finally {
+    a.cleanup();
+    b.cleanup();
+  }
+});
+
+test('a v1 backup restores with default categories and titles under Other', () => {
+  const { ledger, cleanup } = tempLedger();
+  try {
+    const v1 = {
+      format: 'monee-backup',
+      version: 1,
+      account: { currency: 'EUR', opening: 10000 },
+      settings: { number_format: 'eu', date_format: 'dmy' },
+      entries: [{ id: 3, day: '2026-11-02', category: 'Lunch', amount: -1250 }],
+      recurring: [
+        { id: 1, title: 'Gym', kind: 'expense', amount: 3500, cadence: 'monthly', anchor_day: 1, next_day: '2026-12-01', active: true },
+      ],
+    };
+    assert.equal(ledger.backup.restore(JSON.stringify(v1)).version, 1);
+    const [entry] = ledger.history.list({ start: '2026-11-01', end: '2026-11-30' }).entries;
+    assert.equal(entry.title, 'Lunch');
+    assert.equal(entry.categoryName, 'Other');
+    assert.equal(ledger.recurring.list()[0].categoryName, 'Other');
+    assert.equal(ledger.settings.get().numberFormat, 'eu');
+    assert.equal(ledger.settings.get().bigNumber, 'balance');
+    assert.equal(ledger.account.get().currency, 'EUR');
+  } finally {
+    cleanup();
+  }
+});
+
+test('bad backups are refused and leave the ledger untouched', () => {
+  const t = filled();
+  try {
+    const before = t.ledger.backup.export();
+    const broken = JSON.parse(JSON.stringify(before));
+    broken.entries[0].category_id = 9999;
+    assert.throws(() => t.ledger.backup.restore(JSON.stringify(broken)), /wrong-kind category/);
+    assert.throws(() => t.ledger.backup.restore('{not json'), /valid JSON/);
+    assert.throws(() => t.ledger.backup.restore('{"format":"other"}'), /isn’t a Monee backup/);
+    assert.throws(
+      () => t.ledger.backup.restore(JSON.stringify({ ...before, version: 3 })),
+      /newer Monee/,
+    );
+    const after = t.ledger.backup.export();
+    delete before.exported_at;
+    delete after.exported_at;
+    assert.deepEqual(after, before);
+  } finally {
+    t.cleanup();
+  }
+});
