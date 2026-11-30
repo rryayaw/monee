@@ -11,6 +11,7 @@ import { renderHome, setPeek } from './views/home.js';
 import { renderHistory, resetHistory } from './views/history.js';
 import { renderSettings } from './views/settings.js';
 import './views/settings-sheets.js';
+import './views/currency-sheet.js';
 
 setEntryOpener(openEntrySheet);
 
