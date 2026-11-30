@@ -4,8 +4,9 @@ import { api } from './api.js';
 import { store } from './store.js';
 import { binder, tabFromHash, TABS } from './ui/binder.js';
 import { resetIds } from './ui/controls.js';
+import { renderLog } from './views/log.js';
 
-const VIEWS = {};
+const VIEWS = { log: renderLog };
 
 const root = document.getElementById('app');
 

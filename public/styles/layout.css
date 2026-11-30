@@ -110,3 +110,16 @@
     font-size: 14px;
   }
 }
+
+/* Views */
+.view {
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+}
+
+.log-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
