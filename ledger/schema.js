@@ -159,6 +159,21 @@ export const MIGRATIONS = [
       ALTER TABLE settings_new RENAME TO settings;
     `);
   },
+
+  // 9: Home's big number, the monthly allowance, and whether to open full page
+  (db) => {
+    db.exec(`
+      ALTER TABLE settings ADD COLUMN big_number TEXT NOT NULL DEFAULT 'balance'
+        CHECK (big_number IN ('balance', 'allowance_left', 'spent_month', 'earned_month', 'net_month', 'net_total'));
+      ALTER TABLE settings ADD COLUMN allowance INTEGER CHECK (allowance IS NULL OR allowance > 0);
+      ALTER TABLE settings ADD COLUMN allowance_start_day INTEGER NOT NULL DEFAULT 1
+        CHECK (allowance_start_day BETWEEN 1 AND 28);
+      ALTER TABLE settings ADD COLUMN allowance_rollover INTEGER NOT NULL DEFAULT 0
+        CHECK (allowance_rollover IN (0, 1));
+      ALTER TABLE settings ADD COLUMN start_expanded INTEGER NOT NULL DEFAULT 0
+        CHECK (start_expanded IN (0, 1));
+    `);
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
