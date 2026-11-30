@@ -5,7 +5,7 @@ import { tempLedger } from '../helpers.js';
 
 function setUp() {
   const t = tempLedger();
-  t.ledger.save({ action: 'setup', currency: 'USD', amount: '1500' });
+  t.ledger.account.setup({ currency: 'USD', opening: '1500' });
   return t;
 }
 
@@ -44,9 +44,9 @@ test('a recurring item keeps its kind, category, cadence and note', () => {
 test('creating a recurring item does not touch the balance', () => {
   const { ledger, cleanup } = setUp();
   try {
-    const before = ledger.state().balance;
+    const before = ledger.summary.get().balance;
     rent(ledger);
-    assert.equal(ledger.state().balance, before);
+    assert.equal(ledger.summary.get().balance, before);
   } finally {
     cleanup();
   }
@@ -81,7 +81,7 @@ test('confirming logs a real entry in the item’s category and moves the due da
     assert.equal(entry.note, 'landlord');
     assert.equal(entry.day, '2026-01-31', 'an overdue item is logged on its due date');
     assert.equal(after.nextDay, '2026-02-28');
-    assert.equal(ledger.state().balance, 150000 - 90000);
+    assert.equal(ledger.summary.get().balance, 150000 - 90000);
   } finally {
     cleanup();
   }

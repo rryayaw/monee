@@ -37,8 +37,8 @@ test('changing the starting balance moves the balance but not income', () => {
     const updated = ledger.account.setOpening({ opening: '250.50' });
     assert.equal(updated.opening, 25050);
     assert.equal(updated.openingDay, '2026-11-01', 'the date is kept when not given');
-    assert.equal(ledger.state().balance, 25050);
-    assert.equal(ledger.state().monthIncome, 0);
+    assert.equal(ledger.summary.get().balance, 25050);
+    assert.equal(ledger.summary.get().earnedMonth, 0);
     assert.throws(() => ledger.account.setOpening({ opening: '1.234' }), /decimal/);
   } finally {
     cleanup();

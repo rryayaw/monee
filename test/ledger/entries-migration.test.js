@@ -46,31 +46,3 @@ test('v1 entries keep their text as the title and move under Other', () => {
     cleanup();
   }
 });
-
-test('entries saved through the v1 screens get a title and the Other category', () => {
-  const { dir, cleanup } = tempDir();
-  try {
-    const ledger = openLedger(dir);
-    ledger.save({ action: 'setup', currency: 'USD', amount: '100' });
-    const added = ledger.save({ action: 'entry', kind: 'expense', amount: '5', category: 'Tea', day: '2026-11-01' });
-    ledger.save({
-      action: 'entry',
-      id: String(added.entry.id),
-      kind: 'income',
-      amount: '5',
-      category: 'Refund',
-      day: '2026-11-01',
-    });
-    const incomeOther = ledger.categories.otherId('income');
-    ledger.close();
-
-    const db = new DatabaseSync(join(dir, 'ledger.db'));
-    const row = db.prepare('SELECT title, category_id, created_at FROM entries').get();
-    db.close();
-    assert.equal(row.title, 'Refund');
-    assert.equal(row.category_id, incomeOther, 'switching to income moves it to income Other');
-    assert.ok(row.created_at);
-  } finally {
-    cleanup();
-  }
-});

@@ -5,7 +5,7 @@ import { tempLedger } from '../helpers.js';
 
 function setUp() {
   const t = tempLedger();
-  t.ledger.save({ action: 'setup', currency: 'USD', amount: '1500' });
+  t.ledger.account.setup({ currency: 'USD', opening: '1500' });
   return t;
 }
 
