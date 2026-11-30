@@ -1,6 +1,9 @@
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { InputError, failFields, parsePositiveId, isPlainObject } from './ledger/errors.js';
+
+export { InputError };
 
 export const digits = new Map([
   ['USD', 2],
@@ -21,14 +24,6 @@ const CSV_FORMULA_PREFIX = /^[=+\-@\t\r]/;
 
 export const today = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-
-export class InputError extends Error {
-  constructor(message, fields = {}) {
-    super(message);
-    this.name = 'InputError';
-    this.fields = fields;
-  }
-}
 
 export function isValidDay(day) {
   if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
@@ -83,10 +78,6 @@ export function advanceRecurringDate(
   throw new InputError('Choose Weekly, Biweekly, Monthly, or Yearly.');
 }
 
-function isPlainObject(value) {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
 function formatMajorDecimal(minorUnits, currency) {
   const p = digits.get(currency) ?? 2;
   const sign = minorUnits < 0 ? '-' : '';
@@ -127,20 +118,6 @@ function parseMinor(text, currency) {
     return { error: `Amount is out of range for ${currency}.` };
   }
   return { value: value === 0 ? 0 : value };
-}
-
-function failFields(fields) {
-  const messages = Object.values(fields);
-  const summary =
-    messages.length === 1 ? messages[0] : 'Please correct the highlighted fields below.';
-  throw new InputError(summary, fields);
-}
-
-function parsePositiveId(raw) {
-  const text = String(raw ?? '');
-  if (!/^\d+$/.test(text)) return null;
-  const id = Number(text);
-  return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
 function validateBackupPayload(rawJson, fieldKey = 'backup') {
