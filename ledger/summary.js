@@ -77,6 +77,47 @@ export function makeSummary(db, { getAccount, settings }) {
   }
 
   return {
+    periodFor: (day = today()) => periodFor(day, settings.get().allowanceStartDay ?? 1),
+
+    // Totals per category for a period, biggest first, with each one's share (0–1).
+    byCategory(kind, { start, end }) {
+      const sign = kind === 'income' ? '>' : '<';
+      const rows = db
+        .prepare(
+          `SELECT c.id, c.name, ABS(SUM(e.amount)) AS total
+             FROM entries e
+             JOIN categories c ON c.id = e.category_id
+            WHERE e.deleted_at IS NULL AND e.amount ${sign} 0 AND e.day BETWEEN ? AND ?
+            GROUP BY c.id
+            ORDER BY total DESC, c.position`,
+        )
+        .all(start, end);
+      const sum = rows.reduce((acc, r) => acc + r.total, 0);
+      return rows.map((r) => ({
+        categoryId: r.id,
+        name: r.name,
+        total: r.total,
+        share: sum ? r.total / sum : 0,
+      }));
+    },
+
+    // Spending for every day of a period, zero-filled, for the Home chart.
+    dailySpend({ start, end }) {
+      const spent = new Map(
+        db
+          .prepare(
+            `SELECT day, -SUM(amount) AS spent FROM entries
+              WHERE deleted_at IS NULL AND amount < 0 AND day BETWEEN ? AND ?
+              GROUP BY day`,
+          )
+          .all(start, end)
+          .map((r) => [r.day, r.spent]),
+      );
+      const days = [];
+      for (let d = start; d <= end; d = addDays(d, 1)) days.push({ day: d, spent: spent.get(d) ?? 0 });
+      return days;
+    },
+
     // Everything Home and History need for "now" (or the period containing `day`).
     get({ day = today() } = {}) {
       const account = getAccount();
