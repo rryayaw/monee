@@ -79,6 +79,19 @@ export const MIGRATIONS = [
       insert.run(kind, 'Other', names.length + 1, 1);
     }
   },
+
+  // 3: richer entries — what it was, its category, a note, the time and when it was logged
+  (db) => {
+    db.exec(`
+      ALTER TABLE entries ADD COLUMN title TEXT;
+      ALTER TABLE entries ADD COLUMN category_id INTEGER REFERENCES categories (id);
+      ALTER TABLE entries ADD COLUMN note TEXT;
+      ALTER TABLE entries ADD COLUMN time TEXT;
+      ALTER TABLE entries ADD COLUMN created_at TEXT;
+      CREATE INDEX entries_day ON entries (day);
+      CREATE INDEX entries_category ON entries (category_id);
+    `);
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
