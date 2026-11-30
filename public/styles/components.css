@@ -407,3 +407,83 @@
 .toast-action:focus-visible {
   box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px var(--surface);
 }
+
+/* Big amount input (Log form, sheets) */
+.amount-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.amount-field:focus-within {
+  border-bottom-color: var(--blue);
+  box-shadow: 0 1px 0 var(--blue);
+}
+
+.amount-field.has-error {
+  border-bottom-color: var(--ink);
+}
+
+.amount-line {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.amount-symbol {
+  font: 300 28px / 1 var(--font);
+  color: var(--muted);
+}
+
+.amount-input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+}
+
+.amount-input::placeholder {
+  color: var(--soft);
+}
+
+.amount-input:focus-visible {
+  box-shadow: none;
+}
+
+.field-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+
+.category-field {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.category-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.link-btn {
+  font: var(--caption);
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.form-buttons {
+  display: flex;
+  gap: 10px;
+}
+
+.grow {
+  flex: 1;
+}
