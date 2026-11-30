@@ -109,3 +109,46 @@ test('rollover carries unused allowance from earlier months', () => {
     cleanup();
   }
 });
+
+test('spending by category is biggest first with shares', () => {
+  const { ledger, cleanup } = setUp();
+  try {
+    const id = (kind, name) => ledger.categories.list(kind).find((c) => c.name === name).id;
+    ledger.entries.create({ kind: 'purchase', amount: '75', day: '2026-11-02', categoryId: id('purchase', 'Bills') });
+    ledger.entries.create({ kind: 'purchase', amount: '20', day: '2026-11-03', categoryId: id('purchase', 'Groceries') });
+    ledger.entries.create({ kind: 'purchase', amount: '5', day: '2026-11-04', categoryId: id('purchase', 'Groceries') });
+    ledger.entries.create({ kind: 'purchase', amount: '50', day: '2026-10-04', categoryId: id('purchase', 'Fun') });
+    ledger.entries.create({ kind: 'income', amount: '350', day: '2026-11-04', categoryId: id('income', 'Freelance') });
+
+    const period = ledger.summary.periodFor('2026-11-28');
+    const spent = ledger.summary.byCategory('purchase', period);
+    assert.deepEqual(
+      spent.map((c) => [c.name, c.total, c.share]),
+      [
+        ['Bills', 7500, 0.75],
+        ['Groceries', 2500, 0.25],
+      ],
+    );
+    assert.deepEqual(
+      ledger.summary.byCategory('income', period).map((c) => [c.name, c.total]),
+      [['Freelance', 35000]],
+    );
+  } finally {
+    cleanup();
+  }
+});
+
+test('daily spending covers every day of the period', () => {
+  const { ledger, cleanup } = setUp();
+  try {
+    log(ledger, 'purchase', '10', '2026-11-03');
+    log(ledger, 'purchase', '2.50', '2026-11-03');
+    log(ledger, 'income', '99', '2026-11-03');
+    const days = ledger.summary.dailySpend(ledger.summary.periodFor('2026-11-28'));
+    assert.equal(days.length, 30);
+    assert.deepEqual(days[0], { day: '2026-11-01', spent: 0 });
+    assert.deepEqual(days[2], { day: '2026-11-03', spent: 1250 });
+  } finally {
+    cleanup();
+  }
+});
