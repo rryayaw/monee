@@ -49,3 +49,17 @@ test('requests for another Host are refused', async () => {
     await api.close();
   }
 });
+
+test('writes without a body need no content type', async () => {
+  const api = await startApi();
+  try {
+    await api.post('/api/setup', { currency: 'USD', opening: '0' });
+    const { json: state } = await api.get('/api/state');
+    const { json } = await api.post('/api/entries', { kind: 'purchase', amount: '1', day: state.today });
+    await api.del(`/api/entries/${json.entry.id}`);
+    const res = await api.request('POST', `/api/entries/${json.entry.id}/restore`);
+    assert.equal(res.status, 200);
+  } finally {
+    await api.close();
+  }
+});
