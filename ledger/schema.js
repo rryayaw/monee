@@ -145,6 +145,20 @@ export const MIGRATIONS = [
   (db) => {
     db.exec('ALTER TABLE account ADD COLUMN opening_day TEXT');
   },
+
+  // 8: four number formats: 1,234.56 / 1.234,56 / 1 234,56 / 1,234.56 $ (rebuild for the CHECK)
+  (db) => {
+    db.exec(`
+      CREATE TABLE settings_new (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        number_format TEXT NOT NULL DEFAULT 'us' CHECK (number_format IN ('us', 'eu', 'space', 'suffix')),
+        date_format TEXT NOT NULL DEFAULT 'iso' CHECK (date_format IN ('iso', 'dmy', 'mdy', 'short'))
+      );
+      INSERT INTO settings_new SELECT id, number_format, date_format FROM settings;
+      DROP TABLE settings;
+      ALTER TABLE settings_new RENAME TO settings;
+    `);
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
