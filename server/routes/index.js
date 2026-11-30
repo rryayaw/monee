@@ -5,3 +5,4 @@ import './entries.js';
 import './recurring.js';
 import './categories.js';
 import './settings.js';
+import './rates.js';
