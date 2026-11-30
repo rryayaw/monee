@@ -18,6 +18,7 @@
     "ledger.js",
     "ledger/",
     "server/",
+    "public/",
     "view.js",
     "style.css",
     "assets/logo.png"
