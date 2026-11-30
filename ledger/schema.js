@@ -33,7 +33,22 @@ const BASELINE = `
   );
 `;
 
-const hasColumn = (db, table, column) =>
+// Seeded on first run. "Other" is added to each list automatically.
+export const DEFAULT_CATEGORIES = Object.freeze({
+  purchase: [
+    'Food & drink',
+    'Groceries',
+    'Transport',
+    'Bills',
+    'Coffee & snacks',
+    'Shopping',
+    'Fun',
+    'Health',
+  ],
+  income: ['Salary', 'Freelance', 'Gifts', 'Refunds', 'Interest'],
+});
+
+const hasColumn =(db, table, column) =>
   db.prepare(`PRAGMA table_info(${table})`).all().some((col) => col.name === column);
 
 export const MIGRATIONS = [
@@ -41,6 +56,27 @@ export const MIGRATIONS = [
   (db) => {
     if (!hasColumn(db, 'entries', 'deleted_at')) {
       db.exec('ALTER TABLE entries ADD COLUMN deleted_at TEXT DEFAULT NULL');
+    }
+  },
+
+  // 2: user-managed categories, seeded with defaults
+  (db) => {
+    db.exec(`
+      CREATE TABLE categories (
+        id INTEGER PRIMARY KEY,
+        kind TEXT NOT NULL CHECK (kind IN ('purchase', 'income')),
+        name TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        is_other INTEGER NOT NULL DEFAULT 0 CHECK (is_other IN (0, 1))
+      );
+      CREATE UNIQUE INDEX categories_one_other ON categories (kind) WHERE is_other = 1;
+    `);
+    const insert = db.prepare(
+      'INSERT INTO categories (kind, name, position, is_other) VALUES (?, ?, ?, ?)',
+    );
+    for (const [kind, names] of Object.entries(DEFAULT_CATEGORIES)) {
+      names.forEach((name, i) => insert.run(kind, name, i + 1, 0));
+      insert.run(kind, 'Other', names.length + 1, 1);
     }
   },
 ];

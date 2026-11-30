@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { InputError, failFields, parsePositiveId } from './ledger/errors.js';
 import { digits, formatMajorDecimal, parseMinor } from './ledger/money.js';
 import { migrate } from './ledger/schema.js';
+import { makeCategories } from './ledger/categories.js';
 import { NUMBER_FORMATS, DATE_FORMATS, DEFAULT_SETTINGS } from './ledger/settings.js';
 import { csvSafeTextCell, validateBackupPayload } from './ledger/backup.js';
 import { CADENCES, today, isValidDay, advanceRecurringDate } from './ledger/dates.js';
@@ -30,6 +31,8 @@ export function openLedger(dir) {
     db.close();
     throw err;
   }
+
+  const categories = makeCategories(db);
 
   const getAccount = () => db.prepare('SELECT id, currency, opening FROM account WHERE id = 1').get();
   const getSettings = () => {
@@ -125,6 +128,7 @@ export function openLedger(dir) {
 
   return {
     close: () => db.close(),
+    categories,
     state() {
       const account = getAccount() ?? null;
       const settings = account ? getSettings() : { ...DEFAULT_SETTINGS };
