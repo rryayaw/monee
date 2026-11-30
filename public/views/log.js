@@ -308,7 +308,23 @@ export const setEntryOpener = (fn) => {
   openEntry = fn;
 };
 
+// From Home's quick actions: open Log ready to type an amount.
+let focusAmount = false;
+export function startLog(kind) {
+  if (form.kind !== kind) {
+    form.kind = kind;
+    form.categoryId = null;
+  }
+  focusAmount = true;
+  if (location.hash === '#log') store.setUi({});
+  else location.hash = '#log';
+}
+
 export function renderLog() {
+  if (focusAmount) {
+    focusAmount = false;
+    requestAnimationFrame(() => document.querySelector('.log-form .amount-input')?.focus());
+  }
   return h(
     'div',
     { class: 'view view-log' },

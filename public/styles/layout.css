@@ -220,3 +220,34 @@
 .metric-select:hover {
   background-color: var(--subtle);
 }
+
+.quick-actions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.action {
+  min-height: 45px;
+  padding: 12px 14px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  font: var(--body-medium);
+  color: var(--ink);
+  text-align: left;
+}
+
+.action:hover {
+  background: var(--subtle);
+}
+
+.action-primary {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--surface);
+}
+
+.action-primary:hover {
+  background: var(--ink-strong);
+}
