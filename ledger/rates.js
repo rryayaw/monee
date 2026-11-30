@@ -1,6 +1,7 @@
 import { InputError, failFields } from './errors.js';
 import { currency } from './currencies.js';
 import { today } from './dates.js';
+import { convertMinor, digits } from './money.js';
 
 const MAX_RATES = 20;
 
@@ -75,6 +76,15 @@ export function makeRates(db, { getAccount }) {
         throw err;
       }
       return this.get();
+    },
+
+    // A ledger amount in another listed currency, or null if there's no rate for it.
+    convert(amount, code) {
+      const account = requireAccount();
+      const target = currency(code);
+      const row = target && db.prepare('SELECT per_unit FROM rates WHERE code = ?').get(target.code);
+      if (!row) return null;
+      return convertMinor(amount, digits.get(account.currency), target.digits, row.per_unit);
     },
 
     // Which listed currency (if any) to show as a second line under amounts.
