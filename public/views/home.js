@@ -7,6 +7,7 @@ import { money, dayMonth } from '../format.js';
 import { sectionHeader } from '../ui/rows.js';
 import { startLog } from './log.js';
 import { openRecurringSheet } from './recurring-sheet.js';
+import { openEntrySheet } from './entry-sheet.js';
 
 // The values the big number can show, with the caption under each.
 export const METRICS = [
@@ -219,6 +220,56 @@ function spending() {
   );
 }
 
+// The three latest entries this month, with a link to everything else.
+function recent() {
+  const { today } = store.data;
+  const { period } = store.data.summary;
+  const thisYear = Number(today.slice(0, 4));
+  const slot = load('home:recent', `${period.start}:${store.data.entriesVersion ?? 0}`, () =>
+    api.history({ start: period.start, end: period.end, limit: 3 }),
+  );
+  const page = slot.value;
+  const entries = page?.entries ?? [];
+  return h(
+    'section',
+    { class: 'stack', 'aria-labelledby': 'recent' },
+    sectionHeader('Recent', 'latest first', { id: 'recent' }),
+    entries.length
+      ? [
+          h(
+            'ul',
+            { class: 'recent' },
+            entries.map((e) =>
+              h(
+                'li',
+                null,
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    class: 'recent-row',
+                    'aria-label': `${e.title}, ${e.categoryName}, ${dayMonth(e.day, thisYear)}, ${fmt(e.amount, { signed: e.amount > 0 })}. Edit`,
+                    onclick: () => openEntrySheet(e),
+                  },
+                  h('span', { class: 'upcoming-date' }, dayMonth(e.day, thisYear)),
+                  h('span', { class: 'row-text' }, h('span', { class: 'row-title' }, e.title), h('span', { class: 'row-meta' }, e.categoryName)),
+                  h('span', { class: ['row-amount', e.amount > 0 && 'money-in'] }, fmt(e.amount, { signed: e.amount > 0 })),
+                ),
+              ),
+            ),
+          ),
+          h(
+            'div',
+            { class: 'recent-foot' },
+            h('span', { class: 't-caption muted' }, `${entries.length} of ${page.total} this month`),
+            h('a', { class: 'more-link', href: '#history' }, 'All history →'),
+          ),
+        ]
+      : !slot.loading &&
+          h('p', { class: 'empty' }, h('strong', null, 'Nothing logged yet'), 'Use Purchase or Income above to log your first entry. It takes a few seconds.'),
+  );
+}
+
 export function renderHome() {
   return h(
     'div',
@@ -227,6 +278,7 @@ export function renderHome() {
     overview(),
     comingUp(),
     spending(),
+    recent(),
   );
 }
 

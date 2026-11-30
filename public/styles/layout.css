@@ -362,3 +362,35 @@
 .empty.tall {
   padding: 40px 20px;
 }
+
+.recent-row {
+  display: grid;
+  grid-template-columns: 52px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+}
+
+.recent-row:hover {
+  background: var(--subtle);
+}
+
+.recent-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.more-link {
+  font: var(--caption);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.more-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
