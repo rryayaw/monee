@@ -1,0 +1,407 @@
+import { readFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { InputError, today } from '../ledger.js';
+import {
+  render,
+  renderSettings,
+  renderUpcoming,
+  formatMoney,
+  formatSignedMoney,
+  formatAbsMoney,
+  formatDate,
+  NUMBER_FORMAT_LABELS,
+  DATE_FORMAT_LABELS,
+  CADENCE_LABELS,
+} from '../view.js';
+import {
+  MAX_FORM_BYTES,
+  MAX_BACKUP_BYTES,
+  readBody,
+  extractMultipartBoundary,
+  parseMultipartFormData,
+} from './http.js';
+
+// The v1 server-rendered pages. They stay until the new client replaces them.
+
+const logo = readFileSync(new URL('../assets/logo.png', import.meta.url));
+
+const MAX_FLASH_ENTRIES = 64;
+const FLASH_TTL_MS = 10 * 60 * 1000;
+const flashStore = new Map();
+
+function pruneFlashes(now = Date.now()) {
+  for (const [token, item] of flashStore) {
+    if (item.expiresAt <= now) flashStore.delete(token);
+  }
+}
+
+function createFlash(record) {
+  const now = Date.now();
+  pruneFlashes(now);
+  while (flashStore.size >= MAX_FLASH_ENTRIES) {
+    const oldest = flashStore.keys().next().value;
+    if (oldest === undefined) break;
+    flashStore.delete(oldest);
+  }
+  const token = randomBytes(12).toString('hex');
+  flashStore.set(token, { ...record, expiresAt: now + FLASH_TTL_MS });
+  return token;
+}
+
+function consumeFlash(token) {
+  if (!token || typeof token !== 'string') return null;
+  const item = flashStore.get(token);
+  if (!item) return null;
+  flashStore.delete(token);
+  if (item.expiresAt <= Date.now()) return null;
+  const { expiresAt: _expiresAt, ...record } = item;
+  return record;
+}
+
+export async function handleV1(req, res, { ledger, host, pathname, searchParams, sendText }) {
+  function sendHtml(code, html) {
+    res.writeHead(code, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(html);
+  }
+
+  function redirect(location) {
+    res.writeHead(303, { Location: location });
+    res.end();
+  }
+
+  if (pathname === '/assets/logo.png') {
+    if (req.method !== 'GET') return sendText(405, 'Method not allowed');
+    res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': logo.length });
+    return res.end(logo);
+  }
+
+  if (pathname === '/backup.json') {
+    if (req.method !== 'GET') return sendText(405, 'Method not allowed');
+    try {
+      const backup = ledger.exportBackup();
+      if (!backup) return sendText(404, 'Ledger not set up.');
+      const filename = `monee-backup-${today()}.json`;
+      res.writeHead(200, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Content-Disposition': `attachment; filename="${filename}"`,
+      });
+      return res.end(`${JSON.stringify(backup, null, 2)}\n`);
+    } catch (e) {
+      console.error(e.message);
+      return sendText(500, 'Could not export backup.');
+    }
+  }
+
+  if (pathname === '/export.csv') {
+    if (req.method !== 'GET') return sendText(405, 'Method not allowed');
+    try {
+      const csv = ledger.exportCsv();
+      if (csv === null) return sendText(404, 'Ledger not set up.');
+      const filename = `monee-transactions-${today()}.csv`;
+      res.writeHead(200, {
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': `attachment; filename="${filename}"`,
+      });
+      return res.end(csv);
+    } catch (e) {
+      console.error(e.message);
+      return sendText(500, 'Could not export transactions.');
+    }
+  }
+
+  if (pathname === '/upcoming') {
+    try {
+      if (req.method === 'GET') {
+        const state = ledger.state();
+        if (!state.account) return redirect('/');
+        const flash = consumeFlash(searchParams.get('flash'));
+        const editParam = searchParams.get('edit');
+        const editId = editParam && /^\d+$/.test(editParam) ? Number(editParam) : null;
+        return sendHtml(200, renderUpcoming(state, { flash, editId }));
+      }
+
+      if (req.method === 'POST') {
+        if (req.headers.origin !== `http://${host}`) return sendText(403, 'Invalid origin');
+        const contentType = req.headers['content-type']?.split(';')[0]?.trim().toLowerCase();
+        if (contentType !== 'application/x-www-form-urlencoded') {
+          return sendText(415, 'Expected a form');
+        }
+        const rawBody = await readBody(req, MAX_FORM_BYTES);
+        if (rawBody === null) return sendText(413, 'Form too large', { Connection: 'close' });
+        const params = new URLSearchParams(rawBody.toString('utf8'));
+        const formValues = Object.fromEntries(params);
+
+        try {
+          const result = ledger.saveUpcoming(params);
+          const nf = result.settings?.number_format ?? 'us';
+          const df = result.settings?.date_format ?? 'iso';
+          let flashRecord;
+          if (result.action === 'added') {
+            const signed = result.rule.kind === 'expense' ? -result.rule.amount : result.rule.amount;
+            const cadenceName = (CADENCE_LABELS[result.rule.cadence] ?? result.rule.cadence).toLowerCase();
+            flashRecord = {
+              kind: 'added',
+              message: `Added ${cadenceName} ${result.rule.kind} ${result.rule.title} (${formatSignedMoney(signed, result.currency, nf)}), next due ${formatDate(result.rule.next_day, df)}.`,
+            };
+          } else if (result.action === 'updated') {
+            const signed = result.rule.kind === 'expense' ? -result.rule.amount : result.rule.amount;
+            flashRecord = {
+              kind: 'updated',
+              message: `Updated ${result.rule.kind} ${result.rule.title} (${formatSignedMoney(signed, result.currency, nf)}), next due ${formatDate(result.rule.next_day, df)}.`,
+            };
+          } else if (result.action === 'paused') {
+            flashRecord = {
+              kind: 'paused',
+              message: `Paused ${result.rule.title}. It will not count as due until resumed.`,
+            };
+          } else if (result.action === 'resumed') {
+            flashRecord = {
+              kind: 'resumed',
+              message: `Resumed ${result.rule.title}. Next due ${formatDate(result.rule.next_day, df)}.`,
+            };
+          } else if (result.action === 'deleted') {
+            flashRecord = {
+              kind: 'deleted',
+              message: `Deleted recurring ${result.rule.kind} ${result.rule.title}. Past logged transactions were not changed.`,
+            };
+          } else if (result.action === 'confirmed') {
+            const verb = result.rule.kind === 'income' ? 'received' : 'paid';
+            flashRecord = {
+              kind: 'confirmed',
+              message: `Confirmed ${verb}: ${result.rule.title} (${formatSignedMoney(result.entry.amount, result.currency, nf)}) logged for ${formatDate(result.entryDay, df)}. Current balance: ${formatMoney(result.balance, result.currency, nf)}. Next due: ${formatDate(result.nextDay, df)}.`,
+            };
+          } else if (result.action === 'skipped') {
+            flashRecord = {
+              kind: 'skipped',
+              message: `Skipped ${result.rule.title} (${formatDate(result.skippedDay, df)}). Next due: ${formatDate(result.nextDay, df)}.`,
+            };
+          }
+          const token = createFlash(flashRecord);
+          return redirect(`/upcoming?flash=${token}`);
+        } catch (e) {
+          if (!(e instanceof InputError)) throw e;
+          const state = ledger.state();
+          if (!state.account) {
+            return sendHtml(400, render(state, { error: e.message }));
+          }
+          const editId =
+            formValues.action === 'edit_recurring' && formValues.id && /^\d+$/.test(formValues.id)
+              ? Number(formValues.id)
+              : null;
+          return sendHtml(
+            400,
+            renderUpcoming(state, {
+              error: e.message,
+              fieldErrors: e.fields,
+              formValues,
+              editId,
+            }),
+          );
+        }
+      }
+
+      return sendText(405, 'Method not allowed');
+    } catch (e) {
+      console.error(e.message);
+      return sendText(500, 'Could not access ledger.');
+    }
+  }
+
+  if (pathname === '/settings') {
+    try {
+      if (req.method === 'GET') {
+        const state = ledger.state();
+        if (!state.account) return redirect('/');
+        const flash = consumeFlash(searchParams.get('flash'));
+        return sendHtml(200, renderSettings(state, { flash }));
+      }
+
+      if (req.method === 'POST') {
+        if (req.headers.origin !== `http://${host}`) return sendText(403, 'Invalid origin');
+        const contentTypeHeader = req.headers['content-type'] ?? '';
+        const contentType = contentTypeHeader.split(';')[0]?.trim().toLowerCase();
+
+        if (
+          contentType !== 'application/x-www-form-urlencoded' &&
+          contentType !== 'multipart/form-data'
+        ) {
+          return sendText(415, 'Expected a form');
+        }
+
+        let formValues = {};
+        try {
+          let result;
+          if (contentType === 'multipart/form-data') {
+            const boundary = extractMultipartBoundary(contentTypeHeader);
+            if (!boundary) {
+              return sendText(400, 'Invalid multipart boundary');
+            }
+            const rawBody = await readBody(req, MAX_BACKUP_BYTES);
+            if (rawBody === null) {
+              return sendText(413, 'Backup file too large (max 1 MiB).', { Connection: 'close' });
+            }
+            const parsed = parseMultipartFormData(rawBody, boundary);
+            if (!parsed) {
+              formValues = { action: 'restore' };
+              throw new InputError('Could not read uploaded backup file.', {
+                backup: 'Could not read uploaded backup file.',
+              });
+            }
+            const action = parsed.fields.get('action') ?? '';
+            formValues = { action };
+            if (action !== 'restore') {
+              throw new InputError('Refresh your settings and try again.');
+            }
+            const file = parsed.files.get('backup');
+            if (!file || file.data.length === 0) {
+              throw new InputError('Choose a JSON backup file to restore.', {
+                backup: 'Choose a JSON backup file to restore.',
+              });
+            }
+            result = ledger.restoreBackup(file.data.toString('utf8'), 'backup');
+          } else {
+            const rawBody = await readBody(req, MAX_BACKUP_BYTES);
+            if (rawBody === null) {
+              return sendText(413, 'Payload too large', { Connection: 'close' });
+            }
+            const params = new URLSearchParams(rawBody.toString('utf8'));
+            formValues = Object.fromEntries(params);
+            if (formValues.action !== 'restore' && rawBody.length > MAX_FORM_BYTES) {
+              return sendText(413, 'Form too large', { Connection: 'close' });
+            }
+            if (formValues.action === 'restore') {
+              result = ledger.restoreBackup(params.get('backup_json') ?? '', 'backup_json');
+            } else {
+              result = ledger.saveSettings(params);
+            }
+          }
+
+          let flashRecord;
+          if (result.action === 'preferences') {
+            const nfLabel = NUMBER_FORMAT_LABELS[result.settings.number_format];
+            const dfLabel = DATE_FORMAT_LABELS[result.settings.date_format];
+            flashRecord = {
+              kind: 'preferences',
+              message: `Saved display preferences (${nfLabel}, ${dfLabel}).`,
+            };
+          } else if (result.action === 'opening') {
+            const nf = result.settings.number_format;
+            flashRecord = {
+              kind: 'opening',
+              message: `Updated starting balance to ${formatMoney(result.opening, result.currency, nf)}. Current balance: ${formatMoney(result.balance, result.currency, nf)}.`,
+            };
+          } else if (result.action === 'restore') {
+            const nf = result.settings.number_format;
+            const entryWord = result.entryCount === 1 ? 'transaction' : 'transactions';
+            const ruleWord = result.recurringCount === 1 ? 'recurring rule' : 'recurring rules';
+            flashRecord = {
+              kind: 'restore',
+              message: `Restored backup (${result.currency}, ${result.entryCount} ${entryWord}, ${result.recurringCount} ${ruleWord}). Current balance: ${formatMoney(result.balance, result.currency, nf)}.`,
+            };
+          }
+          const token = createFlash(flashRecord);
+          return redirect(`/settings?flash=${token}`);
+        } catch (e) {
+          if (!(e instanceof InputError)) throw e;
+          const state = ledger.state();
+          if (!state.account) {
+            return sendHtml(400, render(state, { error: e.message }));
+          }
+          return sendHtml(
+            400,
+            renderSettings(state, {
+              error: e.message,
+              fieldErrors: e.fields,
+              formValues,
+            }),
+          );
+        }
+      }
+
+      return sendText(405, 'Method not allowed');
+    } catch (e) {
+      console.error(e.message);
+      return sendText(500, 'Could not access ledger.');
+    }
+  }
+
+  if (pathname !== '/') return sendText(404, 'Not found');
+
+  try {
+    if (req.method === 'GET') {
+      const flash = consumeFlash(searchParams.get('flash'));
+      const editParam = searchParams.get('edit');
+      const editId = editParam && /^\d+$/.test(editParam) ? Number(editParam) : null;
+      return sendHtml(200, render(ledger.state(), { flash, editId }));
+    }
+
+    if (req.method === 'POST') {
+      if (req.headers.origin !== `http://${host}`) return sendText(403, 'Invalid origin');
+      const contentType = req.headers['content-type']?.split(';')[0]?.trim().toLowerCase();
+      if (contentType !== 'application/x-www-form-urlencoded') {
+        return sendText(415, 'Expected a form');
+      }
+      const rawBody = await readBody(req, MAX_FORM_BYTES);
+      if (rawBody === null) return sendText(413, 'Form too large', { Connection: 'close' });
+      const params = new URLSearchParams(rawBody.toString('utf8'));
+      const formValues = Object.fromEntries(params);
+
+      try {
+        const result = ledger.save(params);
+        const nf = result.settings?.number_format ?? 'us';
+        const df = result.settings?.date_format ?? 'iso';
+        let flashRecord;
+        if (result.action === 'setup') {
+          flashRecord = {
+            kind: 'setup',
+            message: `Ledger opened in ${result.currency}. Starting balance: ${formatMoney(result.opening, result.currency, nf)}.`,
+          };
+        } else if (result.action === 'added') {
+          flashRecord = {
+            kind: 'added',
+            message: `Recorded ${result.kind} ${result.entry.category} (${formatSignedMoney(result.entry.amount, result.currency, nf)}). Current balance: ${formatMoney(result.balance, result.currency, nf)}.`,
+          };
+        } else if (result.action === 'updated') {
+          flashRecord = {
+            kind: 'updated',
+            message: `Updated ${result.kind} ${result.entry.category} (${formatSignedMoney(result.entry.amount, result.currency, nf)}). Current balance: ${formatMoney(result.balance, result.currency, nf)}.`,
+          };
+        } else if (result.action === 'deleted') {
+          flashRecord = {
+            kind: 'deleted',
+            message: `Deleted ${result.kind} ${result.entry.category} (${formatSignedMoney(result.entry.amount, result.currency, nf)}). Current balance: ${formatMoney(result.balance, result.currency, nf)}.`,
+            undoId: result.entry.id,
+            undoLabel: `Undo deleting ${result.entry.category} on ${formatDate(result.entry.day, df)}, ${result.kind} ${formatAbsMoney(result.entry.amount, result.currency, nf)}`,
+          };
+        } else if (result.action === 'restored') {
+          flashRecord = {
+            kind: 'restored',
+            message: `Restored ${result.kind} ${result.entry.category} (${formatSignedMoney(result.entry.amount, result.currency, nf)}). Current balance: ${formatMoney(result.balance, result.currency, nf)}.`,
+          };
+        }
+        const token = createFlash(flashRecord);
+        return redirect(`/?flash=${token}`);
+      } catch (e) {
+        if (!(e instanceof InputError)) throw e;
+        const editId =
+          formValues.action === 'entry' && formValues.id && /^\d+$/.test(formValues.id)
+            ? Number(formValues.id)
+            : null;
+        return sendHtml(
+          400,
+          render(ledger.state(), {
+            error: e.message,
+            fieldErrors: e.fields,
+            formValues,
+            editId,
+          }),
+        );
+      }
+    }
+
+    return sendText(405, 'Method not allowed');
+  } catch (e) {
+    console.error(e.message);
+    return sendText(500, 'Could not access ledger.');
+  }
+}
