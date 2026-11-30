@@ -1,0 +1,142 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { today } from '../../ledger.js';
+import { tempLedger } from '../helpers.js';
+
+function setUp() {
+  const t = tempLedger();
+  t.ledger.save({ action: 'setup', currency: 'USD', amount: '1500' });
+  return t;
+}
+
+const catId = (ledger, kind, name) => ledger.categories.list(kind).find((c) => c.name === name).id;
+
+const rent = (ledger, overrides = {}) =>
+  ledger.recurring.create({
+    kind: 'purchase',
+    title: 'Rent',
+    amount: '900',
+    categoryId: catId(ledger, 'purchase', 'Bills'),
+    cadence: 'monthly',
+    nextDay: '2026-01-31',
+    note: 'landlord',
+    ...overrides,
+  });
+
+test('a recurring item keeps its kind, category, cadence and note', () => {
+  const { ledger, cleanup } = setUp();
+  try {
+    const item = rent(ledger);
+    assert.equal(item.kind, 'purchase');
+    assert.equal(item.amount, 90000);
+    assert.equal(item.categoryName, 'Bills');
+    assert.equal(item.cadence, 'monthly');
+    assert.equal(item.anchorDay, 31);
+    assert.equal(item.note, 'landlord');
+    assert.equal(item.active, true);
+    assert.equal(item.due, true, 'a past due date is due');
+    assert.deepEqual(ledger.recurring.list().map((r) => r.id), [item.id]);
+  } finally {
+    cleanup();
+  }
+});
+
+test('creating a recurring item does not touch the balance', () => {
+  const { ledger, cleanup } = setUp();
+  try {
+    const before = ledger.state().balance;
+    rent(ledger);
+    assert.equal(ledger.state().balance, before);
+  } finally {
+    cleanup();
+  }
+});
+
+test('invalid recurring input is rejected per field', () => {
+  const { ledger, cleanup } = setUp();
+  try {
+    try {
+      ledger.recurring.create({ kind: 'income', title: '', amount: '-1', cadence: 'daily', nextDay: 'soon' });
+      assert.fail('expected an error');
+    } catch (err) {
+      assert.deepEqual(Object.keys(err.fields).sort(), ['amount', 'cadence', 'nextDay', 'title']);
+    }
+    assert.throws(
+      () => rent(ledger, { categoryId: catId(ledger, 'income', 'Salary') }),
+      /Choose one of your categories/,
+    );
+  } finally {
+    cleanup();
+  }
+});
+
+test('confirming logs a real entry in the item’s category and moves the due date', () => {
+  const { ledger, cleanup } = setUp();
+  try {
+    const item = rent(ledger);
+    const { entry, item: after } = ledger.recurring.confirm(item.id);
+    assert.equal(entry.amount, -90000);
+    assert.equal(entry.title, 'Rent');
+    assert.equal(entry.categoryName, 'Bills');
+    assert.equal(entry.note, 'landlord');
+    assert.equal(entry.day, '2026-01-31', 'an overdue item is logged on its due date');
+    assert.equal(after.nextDay, '2026-02-28');
+    assert.equal(ledger.state().balance, 150000 - 90000);
+  } finally {
+    cleanup();
+  }
+});
+
+test('an item due in the future is logged today when confirmed early', () => {
+  const { ledger, cleanup } = setUp();
+  try {
+    const item = rent(ledger, { nextDay: '2999-01-15', kind: 'income', title: 'Pay', categoryId: undefined });
+    assert.equal(item.due, false);
+    const { entry } = ledger.recurring.confirm(item.id);
+    assert.equal(entry.day, today());
+    assert.equal(entry.categoryName, 'Other');
+  } finally {
+    cleanup();
+  }
+});
+
+test('skip, pause, resume, edit and remove', () => {
+  const { ledger, cleanup } = setUp();
+  try {
+    const item = rent(ledger, { cadence: 'quarterly', nextDay: '2026-11-30' });
+    assert.equal(ledger.recurring.skip(item.id).nextDay, '2027-02-28');
+
+    assert.equal(ledger.recurring.setActive(item.id, false).active, false);
+    assert.throws(() => ledger.recurring.confirm(item.id), /Resume/);
+    assert.throws(() => ledger.recurring.skip(item.id), /Resume/);
+    assert.equal(ledger.recurring.setActive(item.id, true).active, true);
+
+    const edited = ledger.recurring.update(item.id, {
+      kind: 'purchase',
+      title: 'Rent (new flat)',
+      amount: '950',
+      cadence: 'monthly',
+      nextDay: '2027-03-01',
+    });
+    assert.equal(edited.title, 'Rent (new flat)');
+    assert.equal(edited.anchorDay, 1, 'a new due date becomes the new anchor');
+    assert.equal(edited.categoryName, 'Other');
+
+    assert.equal(ledger.recurring.remove(item.id).id, item.id);
+    assert.equal(ledger.recurring.get(item.id), null);
+    assert.throws(() => ledger.recurring.remove(item.id), /no longer exists/);
+  } finally {
+    cleanup();
+  }
+});
+
+test('removing a category moves recurring items to Other', () => {
+  const { ledger, cleanup } = setUp();
+  try {
+    const item = rent(ledger);
+    ledger.categories.remove(item.categoryId);
+    assert.equal(ledger.recurring.get(item.id).categoryName, 'Other');
+  } finally {
+    cleanup();
+  }
+});

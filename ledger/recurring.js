@@ -1,0 +1,194 @@
+import { InputError, failFields, parsePositiveId } from './errors.js';
+import { parseMinor } from './money.js';
+import { CADENCES, CADENCE_HINT, advanceRecurringDate, isValidDay, today } from './dates.js';
+
+const MAX_TITLE = 60;
+const MAX_NOTE = 200;
+
+// Stored kinds are v1's 'expense'/'income'; the app speaks 'purchase'/'income'.
+const toStored = (kind) => (kind === 'purchase' ? 'expense' : kind);
+const fromStored = (kind) => (kind === 'expense' ? 'purchase' : kind);
+
+const SELECT = `
+  SELECT r.id, r.title, r.kind, r.amount, r.cadence, r.anchor_day, r.next_day, r.active,
+         r.category_id, r.note, c.name AS category_name
+    FROM recurring r
+    LEFT JOIN categories c ON c.id = r.category_id`;
+
+function toItem(row, todayIso = today()) {
+  return {
+    id: row.id,
+    kind: fromStored(row.kind),
+    amount: row.amount,
+    title: row.title,
+    categoryId: row.category_id,
+    categoryName: row.category_name ?? null,
+    cadence: row.cadence,
+    anchorDay: row.anchor_day,
+    nextDay: row.next_day,
+    active: row.active === 1,
+    note: row.note ?? null,
+    due: row.active === 1 && row.next_day <= todayIso,
+  };
+}
+
+export function makeRecurring(db, { categories, entries, getAccount }) {
+  const requireAccount = () => {
+    const account = getAccount();
+    if (!account) throw new InputError('Set up your ledger first.');
+    return account;
+  };
+
+  const find = (id) => {
+    const row = db.prepare(`${SELECT} WHERE r.id = ?`).get(id);
+    return row ? toItem(row) : null;
+  };
+
+  const requireItem = (id) => {
+    const n = parsePositiveId(id);
+    const item = n ? find(n) : null;
+    if (!item) throw new InputError('That recurring item no longer exists.');
+    return item;
+  };
+
+  function clean(input, currency) {
+    const f = input ?? {};
+    const fields = {};
+
+    const kind = String(f.kind ?? '').trim();
+    if (kind !== 'purchase' && kind !== 'income') fields.kind = 'Choose Purchase or Income.';
+
+    const title = String(f.title ?? '').trim().replace(/\s+/g, ' ');
+    if (!title) fields.title = 'Give it a name, like Rent or Salary.';
+    else if (title.length > MAX_TITLE) fields.title = `Keep it to ${MAX_TITLE} characters or fewer.`;
+
+    const amountRes = parseMinor(f.amount, currency);
+    if (amountRes.error) fields.amount = amountRes.error;
+    else if (amountRes.value <= 0) fields.amount = 'Enter an amount greater than zero.';
+
+    let categoryId = null;
+    if (f.categoryId === undefined || f.categoryId === null || f.categoryId === '') {
+      if (!fields.kind) categoryId = categories.otherId(kind);
+    } else {
+      const category = categories.get(f.categoryId);
+      if (!category || (!fields.kind && category.kind !== kind)) {
+        fields.categoryId = 'Choose one of your categories.';
+      } else {
+        categoryId = category.id;
+      }
+    }
+
+    const cadence = String(f.cadence ?? '').trim();
+    if (!CADENCES.has(cadence)) fields.cadence = CADENCE_HINT;
+
+    const nextDay = String(f.nextDay ?? '').trim();
+    if (!isValidDay(nextDay)) fields.nextDay = 'Enter a valid date.';
+
+    const note = String(f.note ?? '').trim();
+    if (note.length > MAX_NOTE) fields.note = `Keep the note to ${MAX_NOTE} characters or fewer.`;
+
+    if (Object.keys(fields).length > 0) failFields(fields);
+    return { kind, title, amount: amountRes.value, categoryId, cadence, nextDay, note: note || null };
+  }
+
+  return {
+    // Active items first, soonest due first.
+    list() {
+      const todayIso = today();
+      return db
+        .prepare(`${SELECT} ORDER BY r.active DESC, r.next_day ASC, r.id ASC`)
+        .all()
+        .map((row) => toItem(row, todayIso));
+    },
+
+    get(id) {
+      const n = parsePositiveId(id);
+      return n ? find(n) : null;
+    },
+
+    create(input) {
+      const account = requireAccount();
+      const v = clean(input, account.currency);
+      const res = db
+        .prepare(
+          `INSERT INTO recurring (title, kind, amount, cadence, anchor_day, next_day, active, category_id, note)
+           VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+        )
+        .run(
+          v.title,
+          toStored(v.kind),
+          v.amount,
+          v.cadence,
+          Number(v.nextDay.slice(8, 10)),
+          v.nextDay,
+          v.categoryId,
+          v.note,
+        );
+      return find(Number(res.lastInsertRowid));
+    },
+
+    update(id, input) {
+      const account = requireAccount();
+      const existing = requireItem(id);
+      const v = clean(input, account.currency);
+      // A new due date also becomes the new anchor day for month-based cadences.
+      const anchor = v.nextDay !== existing.nextDay ? Number(v.nextDay.slice(8, 10)) : existing.anchorDay;
+      db.prepare(
+        `UPDATE recurring
+            SET title = ?, kind = ?, amount = ?, cadence = ?, anchor_day = ?, next_day = ?, category_id = ?, note = ?
+          WHERE id = ?`,
+      ).run(v.title, toStored(v.kind), v.amount, v.cadence, anchor, v.nextDay, v.categoryId, v.note, existing.id);
+      return find(existing.id);
+    },
+
+    setActive(id, active) {
+      requireAccount();
+      const item = requireItem(id);
+      db.prepare('UPDATE recurring SET active = ? WHERE id = ?').run(active ? 1 : 0, item.id);
+      return find(item.id);
+    },
+
+    remove(id) {
+      requireAccount();
+      const item = requireItem(id);
+      db.prepare('DELETE FROM recurring WHERE id = ?').run(item.id);
+      return item;
+    },
+
+    // Only now does the money count: log a real entry and move to the next due date.
+    confirm(id) {
+      const account = requireAccount();
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        const item = requireItem(id);
+        if (!item.active) throw new InputError('Resume this item before confirming it.');
+        const todayIso = today();
+        const day = item.nextDay <= todayIso ? item.nextDay : todayIso;
+        const nextDay = advanceRecurringDate(item.nextDay, item.cadence, item.anchorDay);
+        const signed = item.kind === 'purchase' ? -item.amount : item.amount;
+        const res = db
+          .prepare(
+            `INSERT INTO entries (day, amount, title, category, category_id, note, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          )
+          .run(day, signed, item.title, item.title, item.categoryId, item.note, new Date().toISOString());
+        db.prepare('UPDATE recurring SET next_day = ? WHERE id = ?').run(nextDay, item.id);
+        db.exec('COMMIT');
+        return { entry: entries.get(Number(res.lastInsertRowid)), item: find(item.id), currency: account.currency };
+      } catch (err) {
+        db.exec('ROLLBACK');
+        throw err;
+      }
+    },
+
+    // Not paid or received this time: move on without logging anything.
+    skip(id) {
+      requireAccount();
+      const item = requireItem(id);
+      if (!item.active) throw new InputError('Resume this item before skipping it.');
+      const nextDay = advanceRecurringDate(item.nextDay, item.cadence, item.anchorDay);
+      db.prepare('UPDATE recurring SET next_day = ? WHERE id = ?').run(nextDay, item.id);
+      return find(item.id);
+    },
+  };
+}

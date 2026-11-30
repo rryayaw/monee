@@ -126,6 +126,20 @@ export const MIGRATIONS = [
       ALTER TABLE recurring_new RENAME TO recurring;
     `);
   },
+
+  // 6: recurring items get a category (Other for existing ones) and a note
+  (db) => {
+    db.exec(`
+      ALTER TABLE recurring ADD COLUMN category_id INTEGER REFERENCES categories (id);
+      ALTER TABLE recurring ADD COLUMN note TEXT;
+      UPDATE recurring
+         SET category_id = (
+           SELECT id FROM categories
+            WHERE is_other = 1
+              AND kind = CASE WHEN recurring.kind = 'income' THEN 'income' ELSE 'purchase' END
+         );
+    `);
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

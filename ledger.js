@@ -6,6 +6,7 @@ import { digits, formatMajorDecimal, parseMinor } from './ledger/money.js';
 import { migrate } from './ledger/schema.js';
 import { makeCategories } from './ledger/categories.js';
 import { makeEntries } from './ledger/entries.js';
+import { makeRecurring } from './ledger/recurring.js';
 import { NUMBER_FORMATS, DATE_FORMATS, DEFAULT_SETTINGS } from './ledger/settings.js';
 import { csvSafeTextCell, validateBackupPayload } from './ledger/backup.js';
 import { CADENCES, CADENCE_HINT, today, isValidDay, advanceRecurringDate } from './ledger/dates.js';
@@ -39,6 +40,7 @@ export function openLedger(dir) {
 
   const getAccount = () => db.prepare('SELECT id, currency, opening FROM account WHERE id = 1').get();
   const entries = makeEntries(db, { categories, getAccount });
+  const recurring = makeRecurring(db, { categories, entries, getAccount });
 
   const getSettings = () => {
     const row = db.prepare('SELECT number_format, date_format FROM settings WHERE id = 1').get();
@@ -135,6 +137,7 @@ export function openLedger(dir) {
     close: () => db.close(),
     categories,
     entries,
+    recurring,
     state() {
       const account = getAccount() ?? null;
       const settings = account ? getSettings() : { ...DEFAULT_SETTINGS };
@@ -221,7 +224,7 @@ export function openLedger(dir) {
           insertEntry.run(e.id, e.day, e.category, e.amount, e.category, otherIdFor(e.amount));
         }
         const insertRecurring = db.prepare(
-          'INSERT INTO recurring (id, title, kind, amount, cadence, anchor_day, next_day, active) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+          'INSERT INTO recurring (id, title, kind, amount, cadence, anchor_day, next_day, active, category_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
         );
         for (const r of validated.recurring) {
           insertRecurring.run(
@@ -233,6 +236,7 @@ export function openLedger(dir) {
             r.anchor_day,
             r.next_day,
             r.active ? 1 : 0,
+            otherIdFor(r.kind === 'income' ? 1 : -1),
           );
         }
         db.exec('COMMIT');
@@ -320,9 +324,9 @@ export function openLedger(dir) {
         const anchor_day = Number(next_day.slice(8, 10));
         const res = db
           .prepare(
-            'INSERT INTO recurring (title, kind, amount, cadence, anchor_day, next_day, active) VALUES (?, ?, ?, ?, ?, ?, 1)',
+            'INSERT INTO recurring (title, kind, amount, cadence, anchor_day, next_day, active, category_id) VALUES (?, ?, ?, ?, ?, ?, 1, ?)',
           )
-          .run(title, kind, amount, cadence, anchor_day, next_day);
+          .run(title, kind, amount, cadence, anchor_day, next_day, otherIdFor(kind === 'income' ? 1 : -1));
         return {
           action: 'added',
           rule: {
@@ -468,7 +472,15 @@ export function openLedger(dir) {
             .prepare(
               'INSERT INTO entries (day, category, amount, title, category_id, created_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, NULL)',
             )
-            .run(entryDay, rule.title, signedAmount, rule.title, otherIdFor(signedAmount), new Date().toISOString());
+            .run(
+              entryDay,
+              rule.title,
+              signedAmount,
+              rule.title,
+              db.prepare('SELECT category_id FROM recurring WHERE id = ?').get(rule.id).category_id ??
+                otherIdFor(signedAmount),
+              new Date().toISOString(),
+            );
           const entryId = Number(insertRes.lastInsertRowid);
 
           db.prepare('UPDATE recurring SET next_day = ? WHERE id = ?').run(nextDay, rule.id);

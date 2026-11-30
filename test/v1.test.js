@@ -742,6 +742,8 @@ test('Milestone 4: recurring table schema and csvSafeTextCell formula neutraliza
         'anchor_day',
         'next_day',
         'active',
+        'category_id',
+        'note',
       ]);
 
       // Valid insert works
