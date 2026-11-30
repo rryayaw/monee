@@ -9,11 +9,11 @@ function el(tag, attrs = {}, text) {
   return node;
 }
 
-// A tidy top for the y axis: 1, 2 or 5 × a power of ten, at least `max`.
+// A tidy top for the y axis (1, 2, 4, 5 or 8 × a power of ten) whose quarters are round numbers.
 function niceTop(max) {
   if (max <= 0) return 1;
   const p = 10 ** Math.floor(Math.log10(max));
-  for (const m of [1, 2, 2.5, 5, 10]) if (m * p >= max) return m * p;
+  for (const m of [1, 2, 4, 5, 8, 10]) if (m * p >= max) return m * p;
   return 10 * p;
 }
 
@@ -37,7 +37,7 @@ export function spendChart({ days, pace, today, label, height = 150 }) {
     role: 'img',
   });
 
-  for (const v of [0, top / 3, (top * 2) / 3, top]) {
+  for (const v of [0, top / 4, top / 2, (top * 3) / 4, top]) {
     svg.append(el('line', { x1: left, x2: width, y1: y(v), y2: y(v), class: 'chart-grid' }));
     svg.append(el('text', { x: 0, y: y(v) + 3, class: 'chart-axis' }, label(Math.round(v))));
   }
