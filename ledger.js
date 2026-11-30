@@ -47,7 +47,7 @@ export function openLedger(dir) {
   const recurring = makeRecurring(db, { categories, entries, getAccount });
   const settings = makeSettings(db, { getAccount });
   const rates = makeRates(db, { getAccount });
-  const summary = makeSummary(db, { getAccount, settings });
+  const summary = makeSummary(db, { getAccount: account.get, settings });
 
   const getSettings = () => {
     const row = db.prepare('SELECT number_format, date_format FROM settings WHERE id = 1').get();
