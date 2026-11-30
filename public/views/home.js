@@ -275,10 +275,9 @@ export function renderHome() {
     'div',
     { class: 'view view-home' },
     h('h1', { class: 'visually-hidden' }, 'Home'),
-    overview(),
-    comingUp(),
-    spending(),
-    recent(),
+    h('div', { class: 'home-col' }, overview(), comingUp()),
+    h('div', { class: 'home-col' }, spending()),
+    h('div', { class: 'home-col' }, recent()),
   );
 }
 
