@@ -32,3 +32,35 @@ export const nowTime = () => {
   const d = new Date();
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 };
+
+// Loads data for a view once per `key` and redraws when it arrives.
+// Returns the last loaded value (possibly for an older key) while loading,
+// so lists don't flash empty.
+const cache = new Map();
+export function load(slot, key, fetcher) {
+  const entry = cache.get(slot);
+  if (!entry || entry.key !== key) {
+    const next = { key, value: entry?.value, loading: true };
+    cache.set(slot, next);
+    fetcher()
+      .then((value) => {
+        if (cache.get(slot) === next) {
+          next.value = value;
+          next.loading = false;
+          next.error = null;
+          store.setUi({});
+        }
+      })
+      .catch((err) => {
+        next.loading = false;
+        next.error = err;
+        store.setUi({});
+      });
+    return next;
+  }
+  return entry;
+}
+
+// Bump after any change to entries so lists reload.
+export const entriesChanged = (patch = {}) =>
+  store.patch({ ...patch, entriesVersion: (store.data.entriesVersion ?? 0) + 1 });

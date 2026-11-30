@@ -123,3 +123,28 @@
   flex-direction: column;
   gap: 18px;
 }
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Empty state: soft grey box with a short title and one line */
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 20px;
+  border-radius: 10px;
+  background: var(--subtle);
+  font: var(--small);
+  color: var(--muted);
+  text-align: center;
+}
+
+.empty strong {
+  font: var(--body-medium);
+  color: var(--ink);
+}

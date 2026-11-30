@@ -3,7 +3,8 @@ import { segmented, chips, field, button, nextId } from '../ui/controls.js';
 import { store } from '../store.js';
 import { api } from '../api.js';
 import { toast } from '../ui/toast.js';
-import { ledgerCurrency, fmt, amountForApi, categoryOptions, nowTime } from './common.js';
+import { ledgerCurrency, fmt, amountForApi, categoryOptions, nowTime, load, entriesChanged } from './common.js';
+import { sectionHeader, entryRow, entryMeta } from '../ui/rows.js';
 
 const KINDS = [
   { value: 'purchase', label: 'Purchase' },
@@ -115,13 +116,13 @@ async function submit(e) {
       note: form.note,
     });
     resetForm(kind);
-    store.patch({ summary: res.summary, logVersion: (store.data.logVersion ?? 0) + 1 });
+    entriesChanged({ summary: res.summary });
     const entry = res.entry;
     toast(`${entry.title} logged · ${fmt(entry.amount, { signed: entry.amount > 0 })}`, {
       action: 'Undo',
       onAction: async () => {
         const undone = await api.deleteEntry(entry.id);
-        store.patch({ summary: undone.summary, logVersion: (store.data.logVersion ?? 0) + 1 });
+        entriesChanged({ summary: undone.summary });
         toast(`${entry.title} removed`);
       },
     });
@@ -186,6 +187,43 @@ export function logForm() {
   );
 }
 
+// Everything dated today, newest first. Tapping a row opens Edit entry.
+function loggedToday() {
+  const { today } = store.data;
+  const slot = load('log:today', `${today}:${store.data.entriesVersion ?? 0}`, () =>
+    api.history({ start: today, end: today, limit: 50 }),
+  );
+  const entries = slot.value?.entries ?? [];
+  const currency = ledgerCurrency();
+  const { numberFormat } = store.data.settings;
+  return h(
+    'section',
+    { class: 'stack', 'aria-labelledby': 'logged-today' },
+    sectionHeader('Logged today', entries.length ? 'tap a row to edit' : null, { id: 'logged-today' }),
+    entries.length
+      ? h(
+          'ul',
+          { class: 'rows' },
+          entries.map((e) =>
+            h('li', null, entryRow(e, { currency, numberFormat, meta: entryMeta(e), onOpen: (entry) => openEntry(entry) })),
+          ),
+        )
+      : !slot.loading && h('p', { class: 'empty' }, h('strong', null, 'Nothing logged today'), 'Entries you log appear here. Tap one to edit it.'),
+  );
+}
+
+// Filled in by the Edit entry sheet.
+let openEntry = () => {};
+export const setEntryOpener = (fn) => {
+  openEntry = fn;
+};
+
 export function renderLog() {
-  return h('div', { class: 'view view-log' }, h('h1', { class: 'visually-hidden' }, 'Log'), logForm());
+  return h(
+    'div',
+    { class: 'view view-log' },
+    h('h1', { class: 'visually-hidden' }, 'Log'),
+    logForm(),
+    loggedToday(),
+  );
 }
