@@ -8,6 +8,7 @@ export const ICONS = {
   chevronRight: ['M6 3.5 10.5 8 6 12.5'],
   chevronLeft: ['M10 3.5 5.5 8 10 12.5'],
   chevronDown: ['M3.5 6 8 10.5 12.5 6'],
+  chevronUp: ['M3.5 10 8 5.5 12.5 10'],
   plus: ['M8 3v10', 'M3 8h10'],
   search: ['M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10Z', 'M14 14l-3.5-3.5'],
   grip: ['M6 4h.01', 'M10 4h.01', 'M6 8h.01', 'M10 8h.01', 'M6 12h.01', 'M10 12h.01'],

@@ -530,3 +530,79 @@
   flex-direction: column;
   gap: 2px;
 }
+
+/* Edit categories */
+.icon-btn.small {
+  width: 28px;
+  height: 28px;
+  border-color: transparent;
+  color: var(--muted);
+}
+
+.icon-btn.small:hover {
+  color: var(--ink);
+}
+
+.icon-btn[disabled] {
+  opacity: 0.3;
+  cursor: default;
+  background: none;
+}
+
+.cat-list {
+  border-top: 1px solid var(--rule);
+}
+
+.cat-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.cat-row.is-other {
+  justify-content: space-between;
+}
+
+.cat-name {
+  font: var(--label);
+}
+
+.cat-input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  margin-left: -8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-small);
+  background: none;
+  font: var(--label);
+}
+
+.cat-input:hover {
+  border-color: var(--rule);
+}
+
+.cat-input:focus {
+  border-color: var(--blue);
+  box-shadow: none;
+  outline: none;
+}
+
+.cat-actions {
+  display: flex;
+  gap: 2px;
+}
+
+.cat-error {
+  flex-basis: 100%;
+}
+
+.cat-add {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
