@@ -108,7 +108,7 @@ export function makeCategories(db) {
       return this.list(kind);
     },
 
-    // Entries (deleted ones included, so Undo still works) move to Other.
+    // Entries (deleted ones included, so Undo still works) and recurring items move to Other.
     remove(id) {
       const category = requireCategory(id);
       if (category.isOther) throw new InputError('Other can’t be removed.');
@@ -118,6 +118,7 @@ export function makeCategories(db) {
         const moved = db
           .prepare('UPDATE entries SET category_id = ? WHERE category_id = ?')
           .run(otherId, category.id).changes;
+        db.prepare('UPDATE recurring SET category_id = ? WHERE category_id = ?').run(otherId, category.id);
         db.prepare('DELETE FROM categories WHERE id = ?').run(category.id);
         db.exec('COMMIT');
         return { removed: category, movedEntries: Number(moved) };
