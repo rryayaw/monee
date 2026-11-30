@@ -92,6 +92,21 @@ export const MIGRATIONS = [
       CREATE INDEX entries_category ON entries (category_id);
     `);
   },
+
+  // 4: v1 entries had one free-text "category" that was really a description.
+  //    Keep it as the title and file the entry under Other.
+  (db) => {
+    db.exec(`
+      UPDATE entries SET title = category WHERE title IS NULL;
+      UPDATE entries
+         SET category_id = (
+           SELECT id FROM categories
+            WHERE is_other = 1
+              AND kind = CASE WHEN entries.amount > 0 THEN 'income' ELSE 'purchase' END
+         )
+       WHERE category_id IS NULL;
+    `);
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

@@ -33,6 +33,8 @@ export function openLedger(dir) {
   }
 
   const categories = makeCategories(db);
+  // v1 screens have no category picker, so their entries go under Other.
+  const otherIdFor = (amount) => categories.otherId(amount > 0 ? 'income' : 'purchase');
 
   const getAccount = () => db.prepare('SELECT id, currency, opening FROM account WHERE id = 1').get();
   const getSettings = () => {
@@ -209,10 +211,10 @@ export function openLedger(dir) {
           validated.settings.date_format,
         );
         const insertEntry = db.prepare(
-          'INSERT INTO entries (id, day, category, amount, deleted_at) VALUES (?, ?, ?, ?, NULL)',
+          'INSERT INTO entries (id, day, category, amount, title, category_id, deleted_at) VALUES (?, ?, ?, ?, ?, ?, NULL)',
         );
         for (const e of validated.entries) {
-          insertEntry.run(e.id, e.day, e.category, e.amount);
+          insertEntry.run(e.id, e.day, e.category, e.amount, e.category, otherIdFor(e.amount));
         }
         const insertRecurring = db.prepare(
           'INSERT INTO recurring (id, title, kind, amount, cadence, anchor_day, next_day, active) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
@@ -459,8 +461,10 @@ export function openLedger(dir) {
           }
 
           const insertRes = db
-            .prepare('INSERT INTO entries (day, category, amount, deleted_at) VALUES (?, ?, ?, NULL)')
-            .run(entryDay, rule.title, signedAmount);
+            .prepare(
+              'INSERT INTO entries (day, category, amount, title, category_id, created_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, NULL)',
+            )
+            .run(entryDay, rule.title, signedAmount, rule.title, otherIdFor(signedAmount), new Date().toISOString());
           const entryId = Number(insertRes.lastInsertRowid);
 
           db.prepare('UPDATE recurring SET next_day = ? WHERE id = ?').run(nextDay, rule.id);
@@ -647,17 +651,22 @@ export function openLedger(dir) {
       let entryId;
       if (!f.id) {
         const res = db
-          .prepare('INSERT INTO entries (day, category, amount) VALUES (?, ?, ?)')
-          .run(day, category, signed);
+          .prepare(
+            'INSERT INTO entries (day, category, amount, title, category_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+          )
+          .run(day, category, signed, category, otherIdFor(signed), new Date().toISOString());
         entryId = Number(res.lastInsertRowid);
       } else {
         const id = parsePositiveId(f.id);
         if (!id) throw new InputError('Transaction not found.');
         const res = db
           .prepare(
-            'UPDATE entries SET day = ?, category = ?, amount = ? WHERE id = ? AND deleted_at IS NULL',
+            `UPDATE entries
+                SET category_id = CASE WHEN (amount > 0) = (? > 0) THEN category_id ELSE ? END,
+                    day = ?, category = ?, amount = ?, title = ?
+              WHERE id = ? AND deleted_at IS NULL`,
           )
-          .run(day, category, signed, id);
+          .run(signed, otherIdFor(signed), day, category, signed, category, id);
         if (!res.changes) {
           throw new InputError('Transaction not found.');
         }
