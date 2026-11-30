@@ -633,3 +633,14 @@
   font: var(--body-medium);
   white-space: nowrap;
 }
+
+.note-box.preview {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.note-box.preview strong {
+  font: var(--body-medium);
+  color: var(--ink);
+}
