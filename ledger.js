@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { InputError, failFields, parsePositiveId } from './ledger/errors.js';
 import { digits, formatMajorDecimal, parseMinor } from './ledger/money.js';
 import { migrate } from './ledger/schema.js';
+import { makeAccount } from './ledger/account.js';
 import { makeCategories } from './ledger/categories.js';
 import { makeEntries } from './ledger/entries.js';
 import { makeRecurring } from './ledger/recurring.js';
@@ -34,6 +35,7 @@ export function openLedger(dir) {
     throw err;
   }
 
+  const account = makeAccount(db);
   const categories = makeCategories(db);
   // v1 screens have no category picker, so their entries go under Other.
   const otherIdFor = (amount) => categories.otherId(amount > 0 ? 'income' : 'purchase');
@@ -135,6 +137,7 @@ export function openLedger(dir) {
 
   return {
     close: () => db.close(),
+    account,
     categories,
     entries,
     recurring,
@@ -556,9 +559,10 @@ export function openLedger(dir) {
 
         db.exec('BEGIN IMMEDIATE');
         try {
-          db.prepare('INSERT INTO account (id, currency, opening) VALUES (1, ?, ?)').run(
+          db.prepare('INSERT INTO account (id, currency, opening, opening_day) VALUES (1, ?, ?, ?)').run(
             currency,
             amountRes.value,
+            today(),
           );
           db.exec('INSERT OR IGNORE INTO settings (id) VALUES (1)');
           db.exec('COMMIT');
