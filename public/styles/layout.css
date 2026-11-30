@@ -394,3 +394,23 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
+.home-col {
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+}
+
+/* Full page: overview | chart | recent, as in the Figma expanded frame */
+.is-expanded .view-home {
+  display: grid;
+  grid-template-columns: minmax(280px, 360px) minmax(0, 1fr) minmax(260px, 360px);
+  gap: 0 36px;
+  align-items: start;
+}
+
+@media (max-width: 1000px) {
+  .is-expanded .view-home {
+    display: flex;
+  }
+}
