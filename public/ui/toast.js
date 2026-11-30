@@ -33,7 +33,11 @@ export function toast(message, { action, onAction, duration = 8000 } = {}) {
             class: 'toast-action',
             onclick: async () => {
               dismiss();
-              await onAction();
+              try {
+                await onAction();
+              } catch (err) {
+                toast(err.message ?? 'That didn’t work. Try again.');
+              }
             },
           },
           action,
