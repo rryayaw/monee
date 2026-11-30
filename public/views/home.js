@@ -1,6 +1,8 @@
 import { h } from '../ui/dom.js';
 import { store } from '../store.js';
-import { ledgerCurrency, fmt } from './common.js';
+import { ledgerCurrency, fmt, load } from './common.js';
+import { spendChart } from '../ui/chart.js';
+import { api } from '../api.js';
 import { money, dayMonth } from '../format.js';
 import { sectionHeader } from '../ui/rows.js';
 import { startLog } from './log.js';
@@ -170,8 +172,62 @@ function comingUp() {
   );
 }
 
+// This month's numbers (chart series, categories), reloaded after changes.
+export function monthSummary() {
+  const { today, settings } = store.data;
+  const key = [today, store.data.entriesVersion ?? 0, settings.allowance, settings.allowanceStartDay].join(':');
+  return load('home:summary', key, () => api.summary(today));
+}
+
+function spending() {
+  const { today } = store.data;
+  const s = store.data.summary;
+  const slot = monthSummary();
+  const days = slot.value?.dailySpend ?? [];
+  const pace = s.allowance?.dailyPace ?? null;
+  const thisYear = Number(today.slice(0, 4));
+  const total = days.reduce((a, d) => a + d.spent, 0);
+  const busiest = days.reduce((a, d) => (d.spent > (a?.spent ?? 0) ? d : a), null);
+  const axis = (v, full) => (full ? fmt(v) : String(Math.round(v / 10 ** ledgerCurrency().digits)));
+  const description =
+    `Spending this month: ${fmt(total)} in total` +
+    (busiest ? `, most on ${dayMonth(busiest.day, thisYear)} at ${fmt(busiest.spent)}` : '') +
+    (pace ? `. Daily allowance ${fmt(pace)}.` : '.');
+  return h(
+    'section',
+    { class: 'stack', 'aria-labelledby': 'spending' },
+    sectionHeader('Spending this month', `${dayMonth(s.period.start, thisYear)} – ${dayMonth(today, thisYear)}`, { id: 'spending' }),
+    total === 0 && !slot.loading
+      ? h('p', { class: 'empty tall' }, h('strong', null, 'No spending yet'), 'Your daily chart starts with your first purchase.')
+      : days.length > 0 &&
+          h(
+            'figure',
+            { class: 'chart-figure' },
+            (() => {
+              const svg = spendChart({ days, pace, today, label: axis });
+              svg.setAttribute('aria-label', description);
+              return svg;
+            })(),
+            h(
+              'figcaption',
+              { class: 'chart-legend' },
+              pace && h('span', null, h('i', { class: 'key under' }), 'under allowance'),
+              h('span', null, h('i', { class: 'key over' }), pace ? 'over allowance' : 'spent'),
+              pace && h('span', null, h('i', { class: 'key pace' }), `daily allowance ${fmt(pace)}`),
+            ),
+          ),
+  );
+}
+
 export function renderHome() {
-  return h('div', { class: 'view view-home' }, h('h1', { class: 'visually-hidden' }, 'Home'), overview(), comingUp());
+  return h(
+    'div',
+    { class: 'view view-home' },
+    h('h1', { class: 'visually-hidden' }, 'Home'),
+    overview(),
+    comingUp(),
+    spending(),
+  );
 }
 
 export const setPeek = (id) => {
