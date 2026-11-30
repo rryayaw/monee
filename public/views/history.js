@@ -4,14 +4,14 @@ import { store } from '../store.js';
 import { api } from '../api.js';
 import { monthYear, dayMonth } from '../format.js';
 import { fmt, load } from './common.js';
-import { segmented, button } from '../ui/controls.js';
+import { segmented, button, chips } from '../ui/controls.js';
 import { sectionHeader, entryRow, entryMeta } from '../ui/rows.js';
 import { ledgerCurrency } from './common.js';
 import { shortDate } from '../format.js';
 import { openEntrySheet } from './entry-sheet.js';
 
 // Which month (allowance period) is on screen: any day inside it.
-const view = { day: null, catKind: 'purchase', showAllCats: false, pages: 1 };
+const view = { day: null, catKind: 'purchase', showAllCats: false, pages: 1, q: '', type: 'all', categoryId: '' };
 const PAGE = 20;
 
 const addDays = (iso, n) => {
@@ -148,8 +148,79 @@ function byCategory(data) {
 }
 
 function entriesData(period) {
-  const key = [period.start, period.end, view.pages, store.data.entriesVersion ?? 0].join(':');
-  return load('history:entries', key, () => api.history({ start: period.start, end: period.end, limit: PAGE * view.pages }));
+  const key = [period.start, period.end, view.pages, view.q, view.type, view.categoryId, store.data.entriesVersion ?? 0].join(':');
+  return load('history:entries', key, () =>
+    api.history({
+      start: period.start,
+      end: period.end,
+      q: view.q,
+      type: view.type,
+      categoryId: view.categoryId,
+      limit: PAGE * view.pages,
+    }),
+  );
+}
+
+let searchTimer;
+
+function filters() {
+  const setFilter = (patch) => {
+    Object.assign(view, patch, { pages: 1 });
+    store.setUi({});
+  };
+  const cats = [...store.data.categories.purchase, ...store.data.categories.income];
+  const typeOptions = [
+    { value: 'all', label: 'All' },
+    { value: 'purchase', label: 'Purchases' },
+    { value: 'income', label: 'Income' },
+  ];
+  return h(
+    'div',
+    { class: 'filters' },
+    h(
+      'label',
+      { class: 'search' },
+      h('span', { class: 'visually-hidden' }, 'Search entries'),
+      icon(ICONS.search),
+      h('input', {
+        id: 'hist-search',
+        type: 'search',
+        class: 'search-input',
+        placeholder: 'Search entries',
+        value: view.q,
+        oninput: (e) => {
+          clearTimeout(searchTimer);
+          const q = e.target.value;
+          // wait for a pause in typing before searching
+          searchTimer = setTimeout(() => setFilter({ q }), 250);
+        },
+      }),
+    ),
+    h(
+      'div',
+      { class: 'filter-row' },
+      chips({ label: 'Show', name: 'hist-type', options: typeOptions, value: view.type, onChange: (type) => setFilter({ type, categoryId: '' }) }),
+      h(
+        'label',
+        { class: 'metric-chip' },
+        h('span', { class: 'visually-hidden' }, 'Category'),
+        h(
+          'select',
+          { id: 'hist-cat', class: 'metric-select small', onchange: (e) => setFilter({ categoryId: e.target.value }) },
+          h('option', { value: '', selected: !view.categoryId }, 'All categories'),
+          cats
+            .filter((c) => view.type === 'all' || c.kind === view.type)
+            .map((c) =>
+              h(
+                'option',
+                { value: String(c.id), selected: String(c.id) === String(view.categoryId) },
+                view.type === 'all' ? `${c.name} (${c.kind === 'income' ? 'income' : 'purchase'})` : c.name,
+              ),
+            ),
+        ),
+      ),
+    ),
+  );
 }
 
 // Every entry in the month, newest first, under a header per day with the day's net.
@@ -168,6 +239,7 @@ function entriesList(period) {
     'section',
     { class: 'stack', 'aria-labelledby': 'entries-title' },
     sectionHeader('Entries', 'newest first', { id: 'entries-title' }),
+    filters(),
     groups.length
       ? groups.map((g) => {
           const net = page.dayTotals[g.day] ?? 0;
@@ -189,7 +261,9 @@ function entriesList(period) {
             ),
           );
         })
-      : !slot.loading &&
+      : !slot.loading && (view.q || view.type !== 'all' || view.categoryId)
+        ? h('p', { class: 'empty' }, h('strong', null, 'Nothing matches'), 'Try other words, or clear the filters.')
+        : !slot.loading &&
           h(
             'div',
             { class: 'empty' },

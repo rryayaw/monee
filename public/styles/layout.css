@@ -515,3 +515,48 @@
   font: var(--caption);
   color: var(--muted);
 }
+
+.filters {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  min-height: 40px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-small);
+  color: var(--muted);
+}
+
+.search:focus-within {
+  border-color: var(--blue);
+}
+
+.search-input {
+  flex: 1;
+  border: 0;
+  background: none;
+  font: var(--body);
+  color: var(--ink);
+}
+
+.search-input:focus-visible {
+  box-shadow: none;
+}
+
+.filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.metric-select.small {
+  font: var(--caption);
+  min-height: 29px;
+}
