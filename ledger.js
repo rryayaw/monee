@@ -3,15 +3,9 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { InputError, failFields, parsePositiveId, isPlainObject } from './ledger/errors.js';
 
-export { InputError };
+import { digits, formatMajorDecimal, parseMinor } from './ledger/money.js';
 
-export const digits = new Map([
-  ['USD', 2],
-  ['EUR', 2],
-  ['GBP', 2],
-  ['IDR', 0],
-  ['JPY', 0],
-]);
+export { InputError, digits };
 
 export const NUMBER_FORMATS = new Set(['us', 'eu']);
 export const DATE_FORMATS = new Set(['iso', 'dmy', 'mdy', 'short']);
@@ -78,16 +72,6 @@ export function advanceRecurringDate(
   throw new InputError('Choose Weekly, Biweekly, Monthly, or Yearly.');
 }
 
-function formatMajorDecimal(minorUnits, currency) {
-  const p = digits.get(currency) ?? 2;
-  const sign = minorUnits < 0 ? '-' : '';
-  const abs = Math.abs(minorUnits);
-  const scale = 10 ** p;
-  const whole = Math.floor(abs / scale);
-  const frac = p > 0 ? `.${String(abs % scale).padStart(p, '0')}` : '';
-  return `${sign}${whole}${frac}`;
-}
-
 export function csvSafeTextCell(value) {
   let text = String(value ?? '');
   if (CSV_FORMULA_PREFIX.test(text) || CSV_FORMULA_PREFIX.test(text.trimStart())) {
@@ -97,27 +81,6 @@ export function csvSafeTextCell(value) {
     return `"${text.replaceAll('"', '""')}"`;
   }
   return text;
-}
-
-function parseMinor(text, currency) {
-  const p = digits.get(currency);
-  if (p === undefined) {
-    return { error: 'Choose a supported currency.' };
-  }
-  const raw = String(text ?? '').trim();
-  const match = /^(-?)(\d{1,10})(?:\.(\d{1,2}))?$/.exec(raw);
-  if (!match || (match[3]?.length ?? 0) > p) {
-    const hint =
-      p === 0
-        ? `Enter a whole number in ${currency} (no decimals or commas).`
-        : `Enter a valid amount in ${currency} with up to ${p} decimal places (no commas).`;
-    return { error: hint };
-  }
-  const value = Number(match[1] + match[2] + (match[3] ?? '').padEnd(p, '0'));
-  if (!Number.isSafeInteger(value)) {
-    return { error: `Amount is out of range for ${currency}.` };
-  }
-  return { value: value === 0 ? 0 : value };
 }
 
 function validateBackupPayload(rawJson, fieldKey = 'backup') {
