@@ -86,3 +86,14 @@ test('a second display currency must have a rate, and is cleared when its rate g
     cleanup();
   }
 });
+
+test('ledger amounts convert with the saved rate', () => {
+  const { ledger, cleanup } = setUp();
+  try {
+    ledger.rates.save([{ code: 'JPY', perUnit: '149.80' }]);
+    assert.equal(ledger.rates.convert(248160, 'JPY'), 371744);
+    assert.equal(ledger.rates.convert(100, 'EUR'), null, 'no rate, no conversion');
+  } finally {
+    cleanup();
+  }
+});

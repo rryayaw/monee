@@ -37,3 +37,16 @@ export function parseMinor(text, currency) {
   }
   return { value: value === 0 ? 0 : value };
 }
+
+// Converts a minor-unit amount using a decimal rate ("1 from = rate to"),
+// with exact integer maths. Rounds half away from zero, so -$0.005 → -$0.01.
+export function convertMinor(amount, fromDigits, toDigits, rateText) {
+  const [whole, frac = ''] = String(rateText).split('.');
+  const rateScaled = BigInt(whole + frac); // rate × 10^frac.length
+  const num = BigInt(amount) * rateScaled * 10n ** BigInt(toDigits);
+  const den = 10n ** BigInt(frac.length + fromDigits);
+  const sign = num < 0n ? -1n : 1n;
+  const abs = num < 0n ? -num : num;
+  const rounded = (abs * 2n + den) / (den * 2n);
+  return Number(sign * rounded);
+}
