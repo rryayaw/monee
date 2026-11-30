@@ -18,8 +18,6 @@
     "ledger.js",
     "ledger/",
     "server/",
-    "public/",
-    "style.css",
-    "assets/logo.png"
+    "public/"
   ]
 }
