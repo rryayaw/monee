@@ -1,7 +1,6 @@
 import { serveStatic } from './static.js';
 import './routes/index.js';
 import { handleApi } from './api.js';
-import { handleV1 } from './v1.js';
 
 // Content Security Policy for every response. Kept strict: only same-origin
 // resources, no framing, no inline scripts.
@@ -48,6 +47,6 @@ export function createHandler({ ledger, getHost }) {
       return sendText(404, 'Not found');
     }
 
-    return handleV1(req, res, { ledger, host, pathname, searchParams, sendText });
+    return sendText(404, 'Not found');
   };
 }
