@@ -168,3 +168,33 @@
     display: flex;
   }
 }
+
+/* Home */
+.overview {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.big {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.big-value {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.big-symbol {
+  font: 300 30px / 1 var(--font);
+  color: var(--muted);
+}
+
+.big-value.money-in .big-symbol {
+  color: inherit;
+}

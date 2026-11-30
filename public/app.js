@@ -7,10 +7,11 @@ import { resetIds } from './ui/controls.js';
 import { captureFocus, restoreFocus } from './ui/focus.js';
 import { renderLog, setEntryOpener } from './views/log.js';
 import { openEntrySheet } from './views/entry-sheet.js';
+import { renderHome } from './views/home.js';
 
 setEntryOpener(openEntrySheet);
 
-const VIEWS = { log: renderLog };
+const VIEWS = { home: renderHome, log: renderLog };
 
 const root = document.getElementById('app');
 
