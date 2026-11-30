@@ -104,7 +104,7 @@ test('removing a category moves its entries to Other; Other itself stays', async
   const { today } = await import('../../ledger.js');
   const { ledger, cleanup } = tempLedger();
   try {
-    ledger.save({ action: 'setup', currency: 'USD', amount: '0' });
+    ledger.account.setup({ currency: 'USD', opening: '0' });
     const fun = ledger.categories.list('purchase').find((c) => c.name === 'Fun');
     const kept = ledger.entries.create({ kind: 'purchase', amount: '9', title: 'Cinema', categoryId: fun.id, day: today() });
     const gone = ledger.entries.create({ kind: 'purchase', amount: '3', title: 'Arcade', categoryId: fun.id, day: today() });
