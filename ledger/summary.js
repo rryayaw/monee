@@ -40,6 +40,42 @@ export function makeSummary(db, { getAccount, settings }) {
       )
       .get(start, end);
 
+  const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000) + 1;
+
+  // Unused (or overspent) allowance from every finished period since the ledger began.
+  function carriedOver(amount, startDay, firstDay, current) {
+    let carried = 0;
+    let p = periodFor(firstDay, startDay);
+    for (let i = 0; i < 600 && p.start < current.start; i++) {
+      carried += amount - sumBetween(p.start, p.end).spent;
+      p = periodFor(addDays(p.end, 1), startDay);
+    }
+    return carried;
+  }
+
+  function allowanceFor(s, period, day, spent, openingDay) {
+    if (!s.allowance) return null;
+    const carried = s.allowanceRollover
+      ? carriedOver(s.allowance, s.allowanceStartDay, openingDay ?? day, period)
+      : 0;
+    const available = s.allowance + carried;
+    const left = available - spent;
+    const daysInPeriod = daysBetween(period.start, period.end);
+    const daysLeft = daysBetween(day, period.end);
+    return {
+      amount: s.allowance,
+      carried,
+      spent,
+      left,
+      daysInPeriod,
+      daysLeft,
+      // The usual daily budget (the dashed line on Home's chart)…
+      dailyPace: Math.round(s.allowance / daysInPeriod),
+      // …and what's left per day for the rest of this period, today included.
+      perDayLeft: left > 0 ? Math.floor(left / daysLeft) : 0,
+    };
+  }
+
   return {
     // Everything Home and History need for "now" (or the period containing `day`).
     get({ day = today() } = {}) {
@@ -61,6 +97,7 @@ export function makeSummary(db, { getAccount, settings }) {
         earnedMonth: month.earned,
         netMonth: month.earned - month.spent,
         netTotal: total,
+        allowance: allowanceFor(s, period, day, month.spent, account.openingDay),
       };
     },
   };

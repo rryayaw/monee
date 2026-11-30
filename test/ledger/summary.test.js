@@ -51,3 +51,61 @@ test('there is no summary before setup', () => {
     cleanup();
   }
 });
+
+test('no allowance means no allowance figures', () => {
+  const { ledger, cleanup } = setUp();
+  try {
+    assert.equal(ledger.summary.get({ day: '2026-11-28' }).allowance, null);
+  } finally {
+    cleanup();
+  }
+});
+
+test('allowance left and daily pace for the current month', () => {
+  const { ledger, cleanup } = setUp();
+  try {
+    ledger.settings.update({ allowance: '1800' });
+    log(ledger, 'purchase', '1187.60', '2026-11-10');
+    log(ledger, 'income', '500', '2026-11-11'); // income doesn't refill the allowance
+    const a = ledger.summary.get({ day: '2026-11-28' }).allowance;
+    assert.equal(a.amount, 180000);
+    assert.equal(a.carried, 0);
+    assert.equal(a.spent, 118760);
+    assert.equal(a.left, 61240);
+    assert.equal(a.daysInPeriod, 30);
+    assert.equal(a.daysLeft, 3);
+    assert.equal(a.dailyPace, 6000);
+    assert.equal(a.perDayLeft, 20413);
+  } finally {
+    cleanup();
+  }
+});
+
+test('overspending shows a negative amount left and nothing per day', () => {
+  const { ledger, cleanup } = setUp();
+  try {
+    ledger.settings.update({ allowance: '100' });
+    log(ledger, 'purchase', '150', '2026-11-02');
+    const a = ledger.summary.get({ day: '2026-11-28' }).allowance;
+    assert.equal(a.left, -5000);
+    assert.equal(a.perDayLeft, 0);
+  } finally {
+    cleanup();
+  }
+});
+
+test('rollover carries unused allowance from earlier months', () => {
+  const { ledger, cleanup } = setUp(); // started 2026-10-01
+  try {
+    ledger.settings.update({ allowance: '1000', allowanceRollover: true });
+    log(ledger, 'purchase', '700', '2026-10-15'); // October: 300 unused
+    log(ledger, 'purchase', '200', '2026-11-05');
+    const a = ledger.summary.get({ day: '2026-11-28' }).allowance;
+    assert.equal(a.carried, 30000);
+    assert.equal(a.left, 100000 + 30000 - 20000);
+    ledger.settings.update({ allowanceRollover: false });
+    assert.equal(ledger.summary.get({ day: '2026-11-28' }).allowance.carried, 0);
+  } finally {
+    cleanup();
+  }
+});
