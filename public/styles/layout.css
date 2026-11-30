@@ -251,3 +251,38 @@
 .action-primary:hover {
   background: var(--ink-strong);
 }
+
+.upcoming-row {
+  display: grid;
+  grid-template-columns: 52px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+  font: var(--body);
+}
+
+.upcoming-row:hover {
+  background: var(--subtle);
+}
+
+.upcoming-date {
+  color: var(--muted);
+}
+
+.upcoming-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.badge {
+  padding: 1px 6px;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  font: var(--axis);
+  color: var(--muted);
+}
