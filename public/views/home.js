@@ -1,7 +1,8 @@
 import { h } from '../ui/dom.js';
 import { store } from '../store.js';
 import { ledgerCurrency, fmt } from './common.js';
-import { money } from '../format.js';
+import { money, dayMonth } from '../format.js';
+import { sectionHeader } from '../ui/rows.js';
 import { startLog } from './log.js';
 import { openRecurringSheet } from './recurring-sheet.js';
 
@@ -127,8 +128,50 @@ function overview() {
   );
 }
 
+const daysUntil = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / 86400000);
+
+// The next few recurring items. Expected money, not counted until confirmed.
+function comingUp() {
+  const { today } = store.data;
+  const thisYear = Number(today.slice(0, 4));
+  const items = (store.data.recurring ?? []).filter((r) => r.active).slice(0, 3);
+  return h(
+    'section',
+    { class: 'stack', 'aria-labelledby': 'coming-up' },
+    sectionHeader('Coming up', 'expected, not counted yet', { id: 'coming-up' }),
+    items.length
+      ? h(
+          'ul',
+          { class: 'upcoming' },
+          items.map((r) => {
+            const days = daysUntil(today, r.nextDay);
+            const badge = days < 0 ? 'overdue' : days === 0 ? 'today' : days <= 7 ? `${days} ${days === 1 ? 'day' : 'days'}` : null;
+            const signed = r.kind === 'purchase' ? -r.amount : r.amount;
+            return h(
+              'li',
+              null,
+              h(
+                'button',
+                { type: 'button', class: 'upcoming-row', onclick: () => openRecurringSheet(r) },
+                h('span', { class: 'upcoming-date' }, dayMonth(r.nextDay, thisYear)),
+                h('span', { class: 'upcoming-title' }, r.title, badge && h('span', { class: 'badge' }, badge)),
+                h('span', { class: ['row-amount', signed > 0 && 'money-in'] }, fmt(signed, { signed: signed > 0 })),
+              ),
+            );
+          }),
+        )
+      : h(
+          'div',
+          { class: 'empty' },
+          h('strong', null, 'Nothing coming up'),
+          'Add rent, pay or subscriptions to see them before they’re due.',
+          h('button', { type: 'button', class: 'btn btn-text', onclick: () => openRecurringSheet() }, '+ Add recurring'),
+        ),
+  );
+}
+
 export function renderHome() {
-  return h('div', { class: 'view view-home' }, h('h1', { class: 'visually-hidden' }, 'Home'), overview());
+  return h('div', { class: 'view view-home' }, h('h1', { class: 'visually-hidden' }, 'Home'), overview(), comingUp());
 }
 
 export const setPeek = (id) => {
