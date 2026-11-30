@@ -670,3 +670,98 @@ button.setting-row:hover {
     display: flex;
   }
 }
+
+/* First launch */
+.onboard {
+  width: min(540px, calc(100vw - 24px));
+  margin: 72px auto 64px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.onboard-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bars {
+  display: flex;
+  gap: 4px;
+}
+
+.bars i {
+  width: 28px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--soft);
+}
+
+.bars i.on {
+  background: var(--ink);
+}
+
+.onboard-card {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding: 40px 40px 32px;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.onboard-card h1:focus {
+  outline: none;
+}
+
+.currency-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.currency-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 12px;
+  border-radius: var(--radius-small);
+  cursor: pointer;
+}
+
+.currency-option:hover,
+.currency-option.is-selected {
+  background: var(--subtle);
+}
+
+.currency-option input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+.onboard-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+@media (max-width: 560px) {
+  .onboard {
+    margin-top: 24px;
+  }
+  .onboard-card {
+    padding: 24px 18px;
+  }
+}
