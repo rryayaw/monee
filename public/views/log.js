@@ -1,5 +1,5 @@
 import { h } from '../ui/dom.js';
-import { segmented, chips, field, button } from '../ui/controls.js';
+import { segmented, chips, field, button, toggle } from '../ui/controls.js';
 import { amountField } from '../ui/amount.js';
 import { store } from '../store.js';
 import { api } from '../api.js';
@@ -7,7 +7,7 @@ import { toast } from '../ui/toast.js';
 import { ledgerCurrency, fmt, amountForApi, amountInputText, categoryOptions, nowTime, load, entriesChanged } from './common.js';
 import { sectionHeader, entryRow, entryMeta } from '../ui/rows.js';
 import { dayMonth } from '../format.js';
-import { openRecurringSheet, cadenceLabel } from './recurring-sheet.js';
+import { openRecurringSheet, cadenceLabel, nextMonth } from './recurring-sheet.js';
 
 const KINDS = [
   { value: 'purchase', label: 'Purchase' },
@@ -19,7 +19,7 @@ const form = blankForm();
 let errors = {};
 
 function blankForm(kind = 'purchase') {
-  return { kind, amount: '', title: '', categoryId: null, day: null, time: '', note: '' };
+  return { kind, amount: '', title: '', categoryId: null, day: null, time: '', note: '', repeat: false };
 }
 
 function resetForm(kind) {
@@ -101,8 +101,20 @@ async function submit(e) {
       time: form.time || nowTime(),
       note: form.note,
     });
+    const repeat = form.repeat;
     resetForm(kind);
     entriesChanged({ summary: res.summary });
+    if (repeat) {
+      // Same details, starting a month after this one.
+      openRecurringSheet(null, {
+        kind,
+        amount: amountInputText(res.entry.amount),
+        title: res.entry.title,
+        categoryId: res.entry.categoryId,
+        nextDay: nextMonth(res.entry.day),
+        note: res.entry.note ?? '',
+      });
+    }
     const entry = res.entry;
     toast(`${entry.title} logged · ${fmt(entry.amount, { signed: entry.amount > 0 })}`, {
       action: 'Undo',
@@ -158,6 +170,25 @@ export function logForm() {
         form.note = v;
       },
     }),
+    h(
+      'div',
+      { class: 'setting-line' },
+      h(
+        'label',
+        { class: 'setting-text', for: 'log-repeat' },
+        h('span', { class: 't-label' }, 'Repeat this'),
+        h('span', { class: 't-caption muted' }, 'Turn it into a recurring item'),
+      ),
+      toggle({
+        id: 'log-repeat',
+        label: 'Repeat this',
+        checked: form.repeat,
+        onChange: (on) => {
+          form.repeat = on;
+          store.setUi({});
+        },
+      }),
+    ),
     h(
       'div',
       { class: 'form-buttons' },

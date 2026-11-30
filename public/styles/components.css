@@ -516,3 +516,17 @@
 .recurring-item .confirm-btn {
   flex: none;
 }
+
+/* Text on the left, a control on the right */
+.setting-line {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.setting-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
