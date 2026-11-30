@@ -99,3 +99,25 @@ test('reorder sets a new order and keeps Other last', () => {
     cleanup();
   }
 });
+
+test('removing a category moves its entries to Other; Other itself stays', async () => {
+  const { today } = await import('../../ledger.js');
+  const { ledger, cleanup } = tempLedger();
+  try {
+    ledger.save({ action: 'setup', currency: 'USD', amount: '0' });
+    const fun = ledger.categories.list('purchase').find((c) => c.name === 'Fun');
+    const kept = ledger.entries.create({ kind: 'purchase', amount: '9', title: 'Cinema', categoryId: fun.id, day: today() });
+    const gone = ledger.entries.create({ kind: 'purchase', amount: '3', title: 'Arcade', categoryId: fun.id, day: today() });
+    ledger.entries.remove(gone.id);
+
+    const result = ledger.categories.remove(fun.id);
+    assert.equal(result.movedEntries, 2, 'deleted entries move too, so Undo lands in Other');
+    assert.equal(ledger.categories.get(fun.id), null);
+    assert.equal(ledger.entries.get(kept.id).categoryName, 'Other');
+    assert.equal(ledger.entries.restore(gone.id).categoryName, 'Other');
+
+    assert.throws(() => ledger.categories.remove(ledger.categories.otherId('purchase')), /can’t be removed/);
+  } finally {
+    cleanup();
+  }
+});
