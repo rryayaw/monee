@@ -456,3 +456,49 @@
   font: 500 20px / 1.2 var(--font);
   letter-spacing: -0.01em;
 }
+
+.cat-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cat-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cat-bar-line {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font: var(--body);
+}
+
+.cat-bar-name {
+  flex: 1;
+}
+
+.cat-bar-pct {
+  width: 32px;
+  text-align: right;
+}
+
+.cat-bar-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--subtle);
+  overflow: hidden;
+}
+
+.cat-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--ink);
+}
+
+.cat-bar-fill.is-income {
+  background: var(--blue);
+}

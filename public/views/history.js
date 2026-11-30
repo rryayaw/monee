@@ -4,9 +4,11 @@ import { store } from '../store.js';
 import { api } from '../api.js';
 import { monthYear, dayMonth } from '../format.js';
 import { fmt, load } from './common.js';
+import { segmented, button } from '../ui/controls.js';
+import { sectionHeader } from '../ui/rows.js';
 
 // Which month (allowance period) is on screen: any day inside it.
-const view = { day: null };
+const view = { day: null, catKind: 'purchase', showAllCats: false };
 
 const addDays = (iso, n) => {
   const [y, m, d] = iso.split('-').map(Number);
@@ -78,6 +80,69 @@ function stats(s) {
   );
 }
 
+// Bars for each category's share of spending (or earning) this month.
+function byCategory(data) {
+  const list = data.byCategory[view.catKind];
+  const shown = view.showAllCats ? list : list.slice(0, 5);
+  return h(
+    'section',
+    { class: 'stack', 'aria-labelledby': 'by-category' },
+    sectionHeader('By category', view.catKind === 'purchase' ? 'share of spending' : 'share of income', { id: 'by-category' }),
+    segmented({
+      label: 'Show',
+      name: 'hist-cat-kind',
+      options: [
+        { value: 'purchase', label: 'Spent' },
+        { value: 'income', label: 'Earned' },
+      ],
+      value: view.catKind,
+      onChange: (k) => {
+        view.catKind = k;
+        view.showAllCats = false;
+        store.setUi({});
+      },
+    }),
+    list.length
+      ? h(
+          'ul',
+          { class: 'cat-bars' },
+          shown.map((c) => {
+            const pct = Math.round(c.share * 100);
+            return h(
+              'li',
+              { class: 'cat-bar' },
+              h(
+                'div',
+                { class: 'cat-bar-line' },
+                h('span', { class: 'cat-bar-name' }, c.name),
+                h('span', { class: ['cat-bar-amount', view.catKind === 'income' && 'money-in'] }, fmt(c.total)),
+                h('span', { class: 'cat-bar-pct t-caption muted' }, `${pct}%`),
+              ),
+              h(
+                'div',
+                { class: 'cat-bar-track', role: 'presentation' },
+                h('span', { class: ['cat-bar-fill', view.catKind === 'income' && 'is-income'], style: { width: `${Math.max(1, c.share * 100)}%` } }),
+              ),
+            );
+          }),
+        )
+      : h('p', { class: 'empty' }, h('strong', null, 'No categories to show'), 'Once you log a few entries, you’ll see where the money went.'),
+    list.length > 5 &&
+      h(
+        'div',
+        null,
+        button({
+          label: view.showAllCats ? 'Show top 5' : `Show all ${list.length} categories`,
+          kind: 'text',
+          onClick: () => {
+            view.showAllCats = !view.showAllCats;
+            store.setUi({});
+          },
+        }),
+      ),
+  );
+}
+
 export function renderHistory() {
   const slot = monthData();
   const data = slot.value;
@@ -86,6 +151,7 @@ export function renderHistory() {
     { class: 'view view-history' },
     h('h1', { class: 'visually-hidden' }, 'History'),
     data && h('div', { class: 'history-summary' }, monthSwitcher(data.summary, undefined), stats(data.summary)),
+    data && byCategory(data),
   );
 }
 
