@@ -560,3 +560,13 @@
   font: var(--caption);
   min-height: 29px;
 }
+
+.entries-foot {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.entries-foot .spacer {
+  flex: 1;
+}

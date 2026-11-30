@@ -33,6 +33,7 @@ function monthSwitcher(summary, total) {
   const thisYear = Number(today.slice(0, 4));
   const go = (day) => {
     view.day = day;
+    view.pages = 1;
     store.setUi({});
   };
   const end = isCurrent ? today : period.end;
@@ -162,6 +163,7 @@ function entriesData(period) {
 }
 
 let searchTimer;
+const filtersOn = () => Boolean(view.q || view.type !== 'all' || view.categoryId);
 
 function filters() {
   const setFilter = (patch) => {
@@ -261,7 +263,7 @@ function entriesList(period) {
             ),
           );
         })
-      : !slot.loading && (view.q || view.type !== 'all' || view.categoryId)
+      : !slot.loading && filtersOn()
         ? h('p', { class: 'empty' }, h('strong', null, 'Nothing matches'), 'Try other words, or clear the filters.')
         : !slot.loading &&
           h(
@@ -271,6 +273,24 @@ function entriesList(period) {
             'Everything you log shows up here, grouped by day.',
             h('a', { class: 'btn btn-secondary', href: '#log' }, 'Go to Log'),
           ),
+    page &&
+      page.total > 0 &&
+      h(
+        'div',
+        { class: 'entries-foot' },
+        h('span', { class: 't-caption muted', 'aria-live': 'polite' }, `Showing ${entries.length} of ${page.total}`),
+        h('span', { class: 'spacer' }),
+        page.hasMore &&
+          button({
+            label: 'Load more',
+            kind: 'text',
+            onClick: () => {
+              view.pages += 1;
+              store.setUi({});
+            },
+          }),
+        h('a', { class: 'btn btn-text', href: '/api/export.csv', download: '' }, 'Export CSV'),
+      ),
   );
 }
 
@@ -281,7 +301,13 @@ export function renderHistory() {
     'div',
     { class: 'view view-history' },
     h('h1', { class: 'visually-hidden' }, 'History'),
-    data && h('div', { class: 'history-summary' }, monthSwitcher(data.summary, undefined), stats(data.summary)),
+    data &&
+      h(
+        'div',
+        { class: 'history-summary' },
+        monthSwitcher(data.summary, filtersOn() ? undefined : entriesData(data.summary.period).value?.total),
+        stats(data.summary),
+      ),
     data && byCategory(data),
     data && entriesList(data.summary.period),
   );
@@ -289,5 +315,5 @@ export function renderHistory() {
 
 // Leaving History and coming back starts on the current month again.
 export const resetHistory = () => {
-  view.day = null;
+  Object.assign(view, { day: null, pages: 1 });
 };
