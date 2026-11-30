@@ -10,6 +10,7 @@ import { openEntrySheet } from './views/entry-sheet.js';
 import { renderHome, setPeek } from './views/home.js';
 import { renderHistory, resetHistory } from './views/history.js';
 import { renderSettings } from './views/settings.js';
+import { renderOnboarding } from './views/onboarding.js';
 import './views/settings-sheets.js';
 import './views/currency-sheet.js';
 import './views/data-settings.js';
@@ -47,7 +48,9 @@ function render() {
   const focus = captureFocus(root);
   resetIds();
   if (!data.ready) {
-    mount(root, h('p', { class: 'loading' }, 'Let’s set up your ledger.'));
+    document.title = 'Welcome · monee.';
+    renderOnboarding(root);
+    restoreFocus(root, focus);
     return;
   }
   mount(
