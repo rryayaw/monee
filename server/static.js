@@ -15,7 +15,7 @@ const TYPES = {
   '.json': 'application/json; charset=utf-8',
 };
 
-// The app's own policy: scripts, styles, fonts and API calls from this origin only.
+// The policy for every response: scripts, styles, fonts and API calls from this origin only.
 export const APP_CSP =
   "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'";
 
@@ -39,7 +39,6 @@ export async function serveStatic(res, path) {
   } catch {
     return false;
   }
-  res.setHeader('Content-Security-Policy', APP_CSP);
   res.writeHead(200, { 'Content-Type': type, 'Content-Length': data.length });
   res.end(data);
   return true;
