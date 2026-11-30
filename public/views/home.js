@@ -2,6 +2,8 @@ import { h } from '../ui/dom.js';
 import { store } from '../store.js';
 import { ledgerCurrency, fmt } from './common.js';
 import { money } from '../format.js';
+import { startLog } from './log.js';
+import { openRecurringSheet } from './recurring-sheet.js';
 
 // The values the big number can show, with the caption under each.
 export const METRICS = [
@@ -114,6 +116,13 @@ function overview() {
       metricPicker(metric.id, s),
       bigValue(metric.id, s),
       h('p', { class: 't-small muted' }, caption(metric.id, s)),
+    ),
+    h(
+      'div',
+      { class: 'quick-actions' },
+      h('button', { type: 'button', class: 'action action-primary', onclick: () => startLog('purchase') }, 'Purchase'),
+      h('button', { type: 'button', class: 'action', onclick: () => startLog('income') }, 'Income'),
+      h('button', { type: 'button', class: 'action', onclick: () => openRecurringSheet() }, 'Recurring'),
     ),
   );
 }
