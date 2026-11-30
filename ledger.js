@@ -24,7 +24,12 @@ export {
 export function openLedger(dir) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(join(dir, 'ledger.db'));
-  migrate(db);
+  try {
+    migrate(db);
+  } catch (err) {
+    db.close();
+    throw err;
+  }
 
   const getAccount = () => db.prepare('SELECT id, currency, opening FROM account WHERE id = 1').get();
   const getSettings = () => {
