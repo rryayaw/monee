@@ -12,6 +12,7 @@ import { renderHistory, resetHistory } from './views/history.js';
 import { renderSettings } from './views/settings.js';
 import './views/settings-sheets.js';
 import './views/currency-sheet.js';
+import './views/data-settings.js';
 
 setEntryOpener(openEntrySheet);
 
