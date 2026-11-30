@@ -4,3 +4,4 @@ import './setup.js';
 import './entries.js';
 import './recurring.js';
 import './categories.js';
+import './settings.js';
