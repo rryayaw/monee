@@ -1,0 +1,95 @@
+import { h, icon } from '../ui/dom.js';
+import { ICONS } from '../ui/icons.js';
+import { store } from '../store.js';
+import { api } from '../api.js';
+import { monthYear, dayMonth } from '../format.js';
+import { fmt, load } from './common.js';
+
+// Which month (allowance period) is on screen: any day inside it.
+const view = { day: null };
+
+const addDays = (iso, n) => {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+};
+
+function monthData() {
+  const day = view.day ?? store.data.today;
+  const { settings } = store.data;
+  const key = [day, store.data.entriesVersion ?? 0, settings.allowanceStartDay].join(':');
+  return load('history:summary', key, () => api.summary(day));
+}
+
+function monthSwitcher(summary, total) {
+  const { today } = store.data;
+  const { period } = summary;
+  const isCurrent = period.start <= today && today <= period.end;
+  const thisYear = Number(today.slice(0, 4));
+  const go = (day) => {
+    view.day = day;
+    store.setUi({});
+  };
+  const end = isCurrent ? today : period.end;
+  return h(
+    'div',
+    { class: 'month' },
+    h(
+      'div',
+      { class: 'month-switcher' },
+      h(
+        'button',
+        { type: 'button', class: 'icon-btn round', 'aria-label': 'Previous month', onclick: () => go(addDays(period.start, -1)) },
+        icon(ICONS.chevronLeft),
+      ),
+      h(
+        'h2',
+        { class: 'month-title t-title', 'aria-live': 'polite' },
+        // calendar months read as "November 2026"; payday months as "15 Nov – 14 Dec"
+        period.start.endsWith('-01') ? monthYear(period.start) : `${dayMonth(period.start, thisYear)} – ${dayMonth(period.end, thisYear)}`,
+      ),
+      h(
+        'button',
+        {
+          type: 'button',
+          class: 'icon-btn round',
+          'aria-label': 'Next month',
+          disabled: isCurrent,
+          onclick: () => go(addDays(period.end, 1)),
+        },
+        icon(ICONS.chevronRight),
+      ),
+    ),
+    h(
+      'p',
+      { class: 'month-sub t-caption muted' },
+      `${dayMonth(period.start, thisYear)} – ${dayMonth(end, thisYear)}${total === undefined ? '' : ` · ${total} ${total === 1 ? 'entry' : 'entries'}`}`,
+    ),
+  );
+}
+
+function stats(s) {
+  const stat = (label, value, cls) => h('div', { class: 'stat' }, h('span', { class: 't-caption muted' }, label), h('span', { class: ['stat-value', cls] }, value));
+  return h(
+    'div',
+    { class: 'stats' },
+    stat('Spent', fmt(s.spentMonth)),
+    stat('Earned', fmt(s.earnedMonth), s.earnedMonth > 0 && 'money-in'),
+    stat('Net', fmt(s.netMonth, { signed: true }), s.netMonth > 0 && 'money-in'),
+  );
+}
+
+export function renderHistory() {
+  const slot = monthData();
+  const data = slot.value;
+  return h(
+    'div',
+    { class: 'view view-history' },
+    h('h1', { class: 'visually-hidden' }, 'History'),
+    data && h('div', { class: 'history-summary' }, monthSwitcher(data.summary, undefined), stats(data.summary)),
+  );
+}
+
+// Leaving History and coming back starts on the current month again.
+export const resetHistory = () => {
+  view.day = null;
+};
