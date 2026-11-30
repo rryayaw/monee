@@ -46,3 +46,18 @@ test('a ledger from a newer Monee is refused instead of damaged', () => {
     cleanup();
   }
 });
+
+test('entries have columns for title, category, note, time and created_at', () => {
+  const { dir, cleanup } = tempDir();
+  try {
+    openLedger(dir).close();
+    const db = new DatabaseSync(join(dir, 'ledger.db'));
+    const cols = db.prepare('PRAGMA table_info(entries)').all().map((c) => c.name);
+    db.close();
+    for (const col of ['title', 'category_id', 'note', 'time', 'created_at', 'deleted_at']) {
+      assert.ok(cols.includes(col), `entries.${col} exists`);
+    }
+  } finally {
+    cleanup();
+  }
+});
