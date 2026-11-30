@@ -13,7 +13,6 @@ export const BIG_NUMBERS = new Set([
   'net_month',
   'net_total',
 ]);
-export const DEFAULT_SETTINGS = Object.freeze({ number_format: 'us', date_format: 'iso' });
 
 // Each setting: its column, how to read it from the row, and how to validate a new value.
 const FIELDS = {
