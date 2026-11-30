@@ -1,14 +1,11 @@
+import { CURRENCIES } from './currencies.js';
+
 // Money is always stored as an integer count of the currency's minor unit
 // (cents for USD, whole yen for JPY). These helpers convert between that
 // integer and the decimal text people type or read.
 
-export const digits = new Map([
-  ['USD', 2],
-  ['EUR', 2],
-  ['GBP', 2],
-  ['IDR', 0],
-  ['JPY', 0],
-]);
+// Decimal places per supported ledger currency, from the currency list.
+export const digits = new Map(CURRENCIES.map((c) => [c.code, c.digits]));
 
 export function formatMajorDecimal(minorUnits, currency) {
   const p = digits.get(currency) ?? 2;
