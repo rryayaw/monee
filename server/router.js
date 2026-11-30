@@ -1,3 +1,4 @@
+import './routes/index.js';
 import { handleApi } from './api.js';
 import { handleV1 } from './v1.js';
 

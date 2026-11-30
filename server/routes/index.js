@@ -1,0 +1,2 @@
+// Registers every API route with server/api.js.
+import './state.js';
