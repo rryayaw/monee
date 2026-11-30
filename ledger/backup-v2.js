@@ -1,11 +1,11 @@
 import { failFields, isPlainObject } from './errors.js';
-import { digits } from './money.js';
+import { digits, formatMajorDecimal } from './money.js';
 import { CADENCES, isValidDay, today } from './dates.js';
 import { NUMBER_FORMATS, DATE_FORMATS, BIG_NUMBERS } from './settings.js';
 import { DEFAULT_CATEGORIES } from './schema.js';
 import { currency } from './currencies.js';
 import { normalizeRate } from './rates.js';
-import { validateBackupPayload } from './backup.js';
+import { csvSafeTextCell, validateBackupPayload } from './backup.js';
 
 export const BACKUP_VERSION = 2;
 const MAX_ENTRIES = 50000;
@@ -210,6 +210,37 @@ export function makeBackup(db) {
             .map((r) => ({ ...r })),
         },
       };
+    },
+
+    // Every entry as CSV for spreadsheets, oldest first. Text cells are
+    // escaped so a title like "=SUM(A1)" can't run as a formula.
+    exportCsv() {
+      const a = db.prepare('SELECT currency FROM account WHERE id = 1').get();
+      if (!a) return null;
+      const rows = db
+        .prepare(
+          `SELECT e.day, e.time, e.amount, e.title, e.note, c.name AS category
+             FROM entries e LEFT JOIN categories c ON c.id = e.category_id
+            WHERE e.deleted_at IS NULL
+            ORDER BY e.day, COALESCE(e.time, ''), e.id`,
+        )
+        .all();
+      const lines = ['date,time,type,title,category,amount,currency,note'];
+      for (const r of rows) {
+        lines.push(
+          [
+            r.day,
+            r.time ?? '',
+            r.amount > 0 ? 'income' : 'purchase',
+            csvSafeTextCell(r.title),
+            csvSafeTextCell(r.category ?? ''),
+            formatMajorDecimal(r.amount, a.currency),
+            a.currency,
+            csvSafeTextCell(r.note ?? ''),
+          ].join(','),
+        );
+      }
+      return `${lines.join('\r\n')}\r\n`;
     },
 
     // Replaces the whole ledger with a v1 or v2 backup, all or nothing.

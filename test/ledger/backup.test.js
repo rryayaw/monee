@@ -89,3 +89,23 @@ test('bad backups are refused and leave the ledger untouched', () => {
     t.cleanup();
   }
 });
+
+test('CSV export has title, category and note columns, oldest first', () => {
+  const t = filled();
+  try {
+    t.ledger.entries.create({ kind: 'purchase', amount: '3', title: '=HYPERLINK("x")', day: '2026-11-22' });
+    const csv = t.ledger.backup.exportCsv();
+    assert.equal(
+      csv,
+      [
+        'date,time,type,title,category,amount,currency,note',
+        '2026-11-20,18:05,purchase,Kibble,Pets,-12.00,USD,big bag',
+        '2026-11-21,,income,Logo,Other,350.00,USD,',
+        `2026-11-22,,purchase,"'=HYPERLINK(""x"")",Other,-3.00,USD,`,
+        '',
+      ].join('\r\n'),
+    );
+  } finally {
+    t.cleanup();
+  }
+});
