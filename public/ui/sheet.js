@@ -49,13 +49,24 @@ export function openSheet({ title, subtitle, render, width = 480, onClose }) {
     },
     close() {
       if (dialog.open) dialog.close();
+      finish();
     },
   };
 
-  dialog.addEventListener('close', () => {
+  // Runs once, however the sheet was closed. Cleanup happens right away
+  // rather than waiting for the dialog's close event, which browsers fire later.
+  let finished = false;
+  function finish() {
+    if (finished) return;
+    finished = true;
     dialog.remove();
-    onClose?.();
     if (opener && document.contains(opener)) opener.focus();
+    onClose?.();
+  }
+  dialog.addEventListener('close', finish);
+  dialog.addEventListener('cancel', (e) => {
+    e.preventDefault();
+    sheet.close();
   });
   // clicking the dimmed area outside the sheet closes it
   dialog.addEventListener('click', (e) => {
