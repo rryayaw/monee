@@ -17,6 +17,24 @@ export function normalizeRate(value) {
   return frac ? `${whole}.${frac}` : whole;
 }
 
+// a ÷ b for two rate texts, rounded half up to 8 decimals. Returns null if
+// the result is too small to keep (rounds to zero).
+export function divideRates(a, b) {
+  const scale = (t) => {
+    const [w, f = ''] = String(t).split('.');
+    return { n: BigInt(w + f), d: 10n ** BigInt(f.length) };
+  };
+  const x = scale(a);
+  const y = scale(b);
+  // (x.n / x.d) / (y.n / y.d) × 10^8
+  const num = x.n * y.d * 10n ** 8n;
+  const den = x.d * y.n;
+  const q = (num * 2n + den) / (den * 2n);
+  if (q === 0n) return null;
+  const text = q.toString().padStart(9, '0');
+  return normalizeRate(`${text.slice(0, -8)}.${text.slice(-8)}`);
+}
+
 export function makeRates(db, { getAccount }) {
   const requireAccount = () => {
     const account = getAccount();
