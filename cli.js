@@ -19,7 +19,14 @@ const server = createServer(
   createHandler({ ledger, getHost: () => `127.0.0.1:${server.address().port}` }),
 );
 
-server.listen(0, '127.0.0.1', () => {
+// A random free port by default; MONEE_PORT picks a fixed one.
+const port = Number(process.env.MONEE_PORT ?? 0);
+if (!Number.isInteger(port) || port < 0 || port > 65535) {
+  console.error('MONEE_PORT must be a port number from 0 to 65535.');
+  process.exit(1);
+}
+
+server.listen(port, '127.0.0.1', () => {
   const url = `http://127.0.0.1:${server.address().port}`;
   console.log(`Monee: ${url}\nLedger: ${join(dir, 'ledger.db')}\nPress Ctrl+C to stop.`);
   if (!process.argv.includes('--no-browser')) {
