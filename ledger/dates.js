@@ -1,6 +1,10 @@
 import { InputError } from './errors.js';
 
-export const CADENCES = new Set(['weekly', 'biweekly', 'monthly', 'yearly']);
+export const CADENCES = new Set(['weekly', 'biweekly', 'monthly', 'quarterly', 'yearly']);
+
+export const CADENCE_HINT = 'Choose Weekly, Every 2 weeks, Monthly, Every 3 months or Yearly.';
+
+const MONTH_STEPS = { monthly: 1, quarterly: 3 };
 
 export const today = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -36,12 +40,13 @@ export function advanceRecurringDate(
     return dt.toISOString().slice(0, 10);
   }
 
-  if (cadence === 'monthly') {
-    const targetYear = month === 12 ? year + 1 : year;
+  if (cadence in MONTH_STEPS) {
+    const monthIndex = month - 1 + MONTH_STEPS[cadence];
+    const targetYear = year + Math.floor(monthIndex / 12);
     if (targetYear > 9999) {
       throw new InputError('Next due date is out of range.');
     }
-    const targetMonth = month === 12 ? 1 : month + 1;
+    const targetMonth = (monthIndex % 12) + 1;
     const targetDay = Math.min(anchor, daysInMonth(targetYear, targetMonth));
     return `${String(targetYear).padStart(4, '0')}-${String(targetMonth).padStart(2, '0')}-${String(targetDay).padStart(2, '0')}`;
   }
@@ -55,5 +60,5 @@ export function advanceRecurringDate(
     return `${String(targetYear).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(targetDay).padStart(2, '0')}`;
   }
 
-  throw new InputError('Choose Weekly, Biweekly, Monthly, or Yearly.');
+  throw new InputError(CADENCE_HINT);
 }

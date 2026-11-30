@@ -8,7 +8,7 @@ import { makeCategories } from './ledger/categories.js';
 import { makeEntries } from './ledger/entries.js';
 import { NUMBER_FORMATS, DATE_FORMATS, DEFAULT_SETTINGS } from './ledger/settings.js';
 import { csvSafeTextCell, validateBackupPayload } from './ledger/backup.js';
-import { CADENCES, today, isValidDay, advanceRecurringDate } from './ledger/dates.js';
+import { CADENCES, CADENCE_HINT, today, isValidDay, advanceRecurringDate } from './ledger/dates.js';
 
 export {
   InputError,
@@ -96,7 +96,7 @@ export function openLedger(dir) {
 
     const cadence = String(f.cadence ?? '').trim();
     if (!CADENCES.has(cadence)) {
-      fields.cadence = 'Choose Weekly, Biweekly, Monthly, or Yearly.';
+      fields.cadence = CADENCE_HINT;
     }
 
     const next_day = String(f.next_day ?? '').trim();

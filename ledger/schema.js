@@ -107,6 +107,25 @@ export const MIGRATIONS = [
        WHERE category_id IS NULL;
     `);
   },
+
+  // 5: allow "every 3 months" (quarterly). SQLite can't alter a CHECK, so rebuild the table.
+  (db) => {
+    db.exec(`
+      CREATE TABLE recurring_new (
+        id INTEGER PRIMARY KEY,
+        title TEXT NOT NULL,
+        kind TEXT NOT NULL CHECK (kind IN ('income', 'expense')),
+        amount INTEGER NOT NULL CHECK (amount > 0),
+        cadence TEXT NOT NULL CHECK (cadence IN ('weekly', 'biweekly', 'monthly', 'quarterly', 'yearly')),
+        anchor_day INTEGER NOT NULL CHECK (anchor_day BETWEEN 1 AND 31),
+        next_day TEXT NOT NULL,
+        active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1))
+      );
+      INSERT INTO recurring_new SELECT id, title, kind, amount, cadence, anchor_day, next_day, active FROM recurring;
+      DROP TABLE recurring;
+      ALTER TABLE recurring_new RENAME TO recurring;
+    `);
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

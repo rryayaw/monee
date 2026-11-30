@@ -61,3 +61,17 @@ test('entries have columns for title, category, note, time and created_at', () =
     cleanup();
   }
 });
+
+test('recurring items accept the quarterly cadence', () => {
+  const { dir, cleanup } = tempDir();
+  try {
+    openLedger(dir).close();
+    const db = new DatabaseSync(join(dir, 'ledger.db'));
+    db.prepare(
+      "INSERT INTO recurring (title, kind, amount, cadence, anchor_day, next_day) VALUES ('Water', 'expense', 6000, 'quarterly', 1, '2027-01-01')",
+    ).run();
+    db.close();
+  } finally {
+    cleanup();
+  }
+});
