@@ -225,3 +225,77 @@
     transition: none;
   }
 }
+
+/* Section header: title, a hairline to the edge, and a muted note */
+.section-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.section-title {
+  font: var(--heading);
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.section-rule {
+  flex: 1;
+  height: 1px;
+  background: var(--rule);
+}
+
+.section-aside {
+  font: var(--caption);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* Rows: entries, recurring items */
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+}
+
+.row-button:hover {
+  background: var(--subtle);
+  box-shadow: -8px 0 0 var(--subtle), 8px 0 0 var(--subtle);
+}
+
+.row-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.row-title {
+  font: var(--body);
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row-meta {
+  font: var(--caption);
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row-amount {
+  font: var(--body);
+  white-space: nowrap;
+}
+
+.row-amount.money-in {
+  font: var(--body-medium);
+}
