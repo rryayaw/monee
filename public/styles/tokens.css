@@ -1,0 +1,46 @@
+/* Design tokens from the Figma "Monee" variables, Minimal mode.
+   Blue is used sparingly: money in, the logo's period, the active tab,
+   the field being typed in, and switches that are on. */
+:root {
+  /* colour */
+  --page: #f4f4f2;
+  --surface: #ffffff;
+  --subtle: #f7f7f6;
+  --rule: #e5e5e2;
+  --hairline: #e2e2df;
+  --ink: #111111;
+  --ink-strong: #000000;
+  --muted: #6e6e69; /* 5.1:1 on white, AA for small text */
+  --soft: #d6d6d2;
+  --blue: #2563eb;
+  --scrim: rgba(17, 17, 17, 0.32);
+
+  /* type */
+  --font: 'Inter', 'Inter var', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+    sans-serif;
+  --display: 300 68px / 1 var(--font); /* Minimal/Display */
+  --value: 300 58px / 1 var(--font); /* Minimal/Value */
+  --page-title: 600 22px / 1.25 var(--font); /* Minimal/Page title */
+  --title: 600 18px / 1.3 var(--font); /* Minimal/Title */
+  --section: 600 16px / 1.3 var(--font); /* Minimal/Section */
+  --label: 400 14px / 1.4 var(--font); /* Minimal/Label */
+  --heading: 500 14px / 1.25 var(--font); /* Minimal/Heading */
+  --body: 400 13px / 1.5 var(--font); /* Minimal/Body */
+  --body-medium: 500 13px / 1.25 var(--font); /* Minimal/Body Medium */
+  --small: 400 12px / 1.45 var(--font); /* Minimal/Small */
+  --caption: 400 11px / 1.35 var(--font); /* Minimal/Caption */
+  --axis: 400 10px / 1.2 var(--font); /* Minimal/Axis */
+
+  /* shape and space */
+  --radius-card: 12px;
+  --radius-tab: 10px;
+  --radius-control: 10px;
+  --radius-small: 8px;
+  --pill: 999px;
+  --card-pad: 22px 28px 28px;
+  --section-gap: 24px;
+  --compact-width: 540px;
+  --expanded-width: 1405px;
+  --shadow-sheet: 0 24px 64px rgba(17, 17, 17, 0.16), 0 2px 8px rgba(17, 17, 17, 0.06);
+  --focus: 0 0 0 2px var(--surface), 0 0 0 4px var(--blue);
+}
