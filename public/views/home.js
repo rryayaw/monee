@@ -3,7 +3,7 @@ import { store } from '../store.js';
 import { ledgerCurrency, fmt, load } from './common.js';
 import { spendChart } from '../ui/chart.js';
 import { api } from '../api.js';
-import { money, dayMonth } from '../format.js';
+import { money, dayMonth, convert } from '../format.js';
 import { sectionHeader } from '../ui/rows.js';
 import { startLog } from './log.js';
 import { openRecurringSheet } from './recurring-sheet.js';
@@ -80,6 +80,23 @@ function bigValue(id, s) {
   );
 }
 
+// "≈ €1,760.06 at your rate" under the big number, when a second currency is on.
+function convertedLine(id, s) {
+  const { rates, currencies, settings } = store.data;
+  const code = rates.showConverted;
+  const rate = rates.rates.find((r) => r.code === code);
+  const value = metricValue(id, s);
+  if (!rate || value === null) return null;
+  const target = currencies.find((c) => c.code === code);
+  const amount = convert(value, ledgerCurrency().digits, target.digits, rate.perUnit);
+  return h(
+    'p',
+    { class: 't-small muted converted' },
+    `≈ ${money(amount, target, settings.numberFormat, { signed: SIGNED.has(id) })}`,
+    h('span', { class: 'visually-hidden' }, ` in ${target.name}, at your rate`),
+  );
+}
+
 let peek = null; // a metric shown just for now, without changing the default
 
 // The chip above the big number. Picking another value shows it until you
@@ -119,6 +136,7 @@ function overview() {
       { class: 'big' },
       metricPicker(metric.id, s),
       bigValue(metric.id, s),
+      convertedLine(metric.id, s),
       h('p', { class: 't-small muted' }, caption(metric.id, s)),
     ),
     h(
