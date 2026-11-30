@@ -37,3 +37,65 @@ test('listing an unknown kind is rejected', () => {
     cleanup();
   }
 });
+
+test('new categories are added before Other', () => {
+  const { ledger, cleanup } = tempLedger();
+  try {
+    const pets = ledger.categories.create({ kind: 'purchase', name: '  Pets  ' });
+    assert.equal(pets.name, 'Pets');
+    const names = ledger.categories.list('purchase').map((c) => c.name);
+    assert.deepEqual(names.slice(-2), ['Pets', 'Other']);
+  } finally {
+    cleanup();
+  }
+});
+
+test('category names must be present, short and unique within their kind', () => {
+  const { ledger, cleanup } = tempLedger();
+  try {
+    assert.throws(() => ledger.categories.create({ kind: 'purchase', name: ' ' }), /Enter a category name/);
+    assert.throws(
+      () => ledger.categories.create({ kind: 'purchase', name: 'x'.repeat(31) }),
+      /30 characters/,
+    );
+    assert.throws(() => ledger.categories.create({ kind: 'purchase', name: 'groceries' }), /already/);
+    // the same name is fine under the other kind
+    assert.equal(ledger.categories.create({ kind: 'income', name: 'Groceries' }).kind, 'income');
+  } finally {
+    cleanup();
+  }
+});
+
+test('categories can be renamed, but Other cannot', () => {
+  const { ledger, cleanup } = tempLedger();
+  try {
+    const fun = ledger.categories.list('purchase').find((c) => c.name === 'Fun');
+    assert.equal(ledger.categories.rename(fun.id, 'Going out').name, 'Going out');
+    assert.equal(ledger.categories.rename(fun.id, 'going out').name, 'going out');
+    const other = ledger.categories.otherId('purchase');
+    assert.throws(() => ledger.categories.rename(other, 'Misc'), /can’t be renamed/);
+    assert.throws(() => ledger.categories.rename(9999, 'Nope'), /not found/);
+  } finally {
+    cleanup();
+  }
+});
+
+test('reorder sets a new order and keeps Other last', () => {
+  const { ledger, cleanup } = tempLedger();
+  try {
+    const ids = ledger.categories
+      .list('income')
+      .filter((c) => !c.isOther)
+      .map((c) => c.id);
+    const reversed = [...ids].reverse();
+    const list = ledger.categories.reorder('income', reversed);
+    assert.deepEqual(
+      list.map((c) => c.id),
+      [...reversed, ledger.categories.otherId('income')],
+    );
+    assert.throws(() => ledger.categories.reorder('income', ids.slice(1)), /Refresh/);
+    assert.throws(() => ledger.categories.reorder('income', [...ids.slice(1), ids[1]]), /Refresh/);
+  } finally {
+    cleanup();
+  }
+});
