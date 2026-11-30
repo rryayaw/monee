@@ -9,10 +9,11 @@ import { renderLog, setEntryOpener } from './views/log.js';
 import { openEntrySheet } from './views/entry-sheet.js';
 import { renderHome, setPeek } from './views/home.js';
 import { renderHistory, resetHistory } from './views/history.js';
+import { renderSettings } from './views/settings.js';
 
 setEntryOpener(openEntrySheet);
 
-const VIEWS = { home: renderHome, log: renderLog, history: renderHistory };
+const VIEWS = { home: renderHome, log: renderLog, history: renderHistory, settings: renderSettings };
 
 const root = document.getElementById('app');
 
