@@ -5,12 +5,15 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
-import { openLedger, today, csvSafeTextCell, advanceRecurringDate, InputError } from './ledger.js';
+import { openLedger, today, csvSafeTextCell, advanceRecurringDate, InputError } from '../ledger.js';
+
+const CLI_PATH = join(dirname(fileURLToPath(import.meta.url)), '..', 'cli.js');
 
 function startServer(dir) {
-  const child = spawn(process.execPath, ['cli.js', '--no-browser'], {
+  const child = spawn(process.execPath, [CLI_PATH, '--no-browser'], {
     env: { ...process.env, MONEE_DATA_DIR: dir },
   });
   return once(child.stdout, 'data').then(([data]) => {
