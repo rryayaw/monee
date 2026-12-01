@@ -1,4 +1,4 @@
-import { h } from '../ui/dom.js';
+import { h, icon } from '../ui/dom.js';
 import { store } from '../store.js';
 import { ledgerCurrency, fmt, load } from './common.js';
 import { spendChart } from '../ui/chart.js';
@@ -8,59 +8,11 @@ import { sectionHeader } from '../ui/rows.js';
 import { startLog, startRecurring } from './log.js';
 import { openRecurringSheet } from './recurring-sheet.js';
 import { openEntrySheet } from './entry-sheet.js';
+import { ICONS } from '../ui/icons.js';
+import { METRICS, SIGNED, metricValue, metricLabel, caption, homeMetrics } from './metrics.js';
+import { openHomeNumbersSheet } from './home-numbers-sheet.js';
 
-// The values the big number can show, with the caption under each.
-export const METRICS = [
-  { id: 'balance', label: 'Balance' },
-  { id: 'allowance_left', label: 'Allowance left' },
-  { id: 'spent_month', label: 'Spent this month' },
-  { id: 'earned_month', label: 'Earned this month' },
-  { id: 'net_month', label: 'Net this month' },
-  { id: 'net_total', label: 'Net since start' },
-];
-
-export function metricValue(id, summary) {
-  switch (id) {
-    case 'allowance_left':
-      return summary.allowance ? summary.allowance.left : null;
-    case 'spent_month':
-      return summary.spentMonth;
-    case 'earned_month':
-      return summary.earnedMonth;
-    case 'net_month':
-      return summary.netMonth;
-    case 'net_total':
-      return summary.netTotal;
-    default:
-      return summary.balance;
-  }
-}
-
-// Signed metrics show + / − and turn blue when positive.
-const SIGNED = new Set(['net_month', 'net_total']);
-
-function caption(id, s) {
-  const signedNet = h('span', { class: s.netMonth > 0 ? 'money-in' : null }, fmt(s.netMonth, { signed: true }));
-  switch (id) {
-    case 'allowance_left': {
-      const a = s.allowance;
-      if (!a) return 'Set a monthly allowance in Settings';
-      return a.left > 0
-        ? `about ${fmt(a.perDayLeft)} a day for ${a.daysLeft} ${a.daysLeft === 1 ? 'day' : 'days'} left`
-        : `over by ${fmt(-a.left)} this month`;
-    }
-    case 'spent_month':
-      return s.allowance ? `of ${fmt(s.allowance.amount)} allowance` : 'purchases this month';
-    case 'earned_month':
-      return 'income this month';
-    case 'net_month':
-      return 'earned minus spent this month';
-    case 'net_total':
-      return 'earned minus spent since you started';
-    default:
-      return [signedNet, ' this month'];
-  }
-}
+export { METRICS, metricValue };
 
 // Big number: the symbol small and grey, the number large and light.
 function bigValue(id, s) {
@@ -97,48 +49,67 @@ function convertedLine(id, s) {
   );
 }
 
-let peek = null; // a metric shown just for now, without changing the default
-
-// The chip above the big number. Picking another value shows it until you
-// leave Home; the default stays whatever Settings says.
-function metricPicker(current, s) {
+// The chip above the numbers: names what's shown and opens the picker.
+function numbersChip(label) {
   return h(
-    'label',
-    { class: 'metric-chip' },
-    h('span', { class: 'visually-hidden' }, 'Show '),
-    h(
-      'select',
-      {
-        class: 'metric-select',
-        onchange: (e) => {
-          peek = e.target.value === store.data.settings.bigNumber ? null : e.target.value;
-          store.setUi({});
-        },
-      },
-      METRICS.map((m) => {
-        const v = metricValue(m.id, s);
-        const text = v === null ? `${m.label} · off` : `${m.label} · ${fmt(v, { signed: SIGNED.has(m.id) })}`;
-        return h('option', { value: m.id, selected: m.id === current }, m.id === current ? m.label : text);
-      }),
-    ),
+    'button',
+    { type: 'button', class: 'metric-chip metric-btn', 'aria-haspopup': 'dialog', onclick: openHomeNumbersSheet },
+    h('span', { class: 'metric-btn-label' }, label),
+    h('span', { class: 'visually-hidden' }, '. Change Home numbers'),
+    icon(ICONS.chevronDown, { size: 12 }),
   );
+}
+
+// One number in full: big value, converted line and its caption.
+function bigBlock(id, s) {
+  return [bigValue(id, s), convertedLine(id, s), h('p', { class: 't-small muted' }, caption(id, s))];
+}
+
+// A smaller number: its label and value, for Spotlight and Tiles.
+function smallNumber(id, s, size) {
+  const v = metricValue(id, s);
+  const positive = v !== null && v > 0 && (SIGNED.has(id) || id === 'earned_month');
+  return h(
+    'div',
+    { class: ['num', `num-${size}`] },
+    h('span', { class: 't-caption muted num-label' }, metricLabel(id)),
+    h('span', { class: ['num-value', positive && 'money-in', v === null && 'muted'] }, v === null ? '—' : fmt(v, { signed: SIGNED.has(id) && v !== 0 })),
+    size === 'tile' && h('span', { class: 't-caption muted num-caption' }, caption(id, s)),
+  );
+}
+
+function numbers(s) {
+  const { settings } = store.data;
+  const list = homeMetrics(settings);
+  const [main, ...rest] = list;
+  const layout = list.length === 1 ? 'single' : (settings.homeLayout ?? 'single');
+  switch (layout) {
+    case 'spotlight':
+      return h(
+        'div',
+        { class: 'big' },
+        numbersChip(metricLabel(main)),
+        bigBlock(main, s),
+        h('div', { class: 'num-row' }, rest.map((id) => smallNumber(id, s, 'small'))),
+      );
+    case 'tiles':
+      return h(
+        'div',
+        { class: 'big' },
+        numbersChip('Your numbers'),
+        h('div', { class: 'num-tiles' }, list.map((id) => smallNumber(id, s, 'tile'))),
+      );
+    default:
+      return h('div', { class: 'big' }, numbersChip(metricLabel(main)), bigBlock(main, s));
+  }
 }
 
 function overview() {
   const s = store.data.summary;
-  const id = peek ?? store.data.settings.bigNumber;
-  const metric = METRICS.find((m) => m.id === id) ?? METRICS[0];
   return h(
     'section',
     { class: 'overview', 'aria-label': 'Overview' },
-    h(
-      'div',
-      { class: 'big' },
-      metricPicker(metric.id, s),
-      bigValue(metric.id, s),
-      convertedLine(metric.id, s),
-      h('p', { class: 't-small muted' }, caption(metric.id, s)),
-    ),
+    numbers(s),
     h(
       'div',
       { class: 'quick-actions' },
@@ -297,7 +268,3 @@ export function renderHome() {
     h('div', { class: 'home-col' }, recent()),
   );
 }
-
-export const setPeek = (id) => {
-  peek = id;
-};
