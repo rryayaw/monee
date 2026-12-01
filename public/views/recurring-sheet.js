@@ -31,6 +31,100 @@ export function nextMonth(iso) {
   return `${ny}-${String(nm).padStart(2, '0')}-${String(Math.min(d, last)).padStart(2, '0')}`;
 }
 
+// The fields for a recurring item: type, amount, name, category, how often,
+// next due date and note. Shared by the Add/Edit sheet and Log's Recurring tab.
+// `update` redraws after a choice; `prefix` keeps ids unique per place.
+export function recurringFields({ draft, errors, update, symbol, digits, prefix = 'rs', kinds = KINDS }) {
+  return [
+    segmented({
+      label: 'Type',
+      name: `${prefix}-kind`,
+      options: kinds,
+      value: draft.kind,
+      onChange: (kind) => {
+        if (kind === draft.kind) return;
+        draft.kind = kind;
+        draft.categoryId = null;
+        update();
+      },
+    }),
+    amountField({
+      id: `${prefix}-amount`,
+      value: draft.amount,
+      symbol,
+      digits,
+      error: errors.amount,
+      onInput: (v) => {
+        draft.amount = v;
+      },
+    }),
+    field({
+      id: `${prefix}-title`,
+      label: 'Name',
+      value: draft.title,
+      placeholder: draft.kind === 'purchase' ? 'e.g. Rent' : 'e.g. Salary',
+      error: errors.title,
+      maxlength: 60,
+      onInput: (v) => {
+        draft.title = v;
+      },
+    }),
+    h(
+      'div',
+      { class: 'category-field' },
+      h('span', { class: 'field-label' }, 'Category'),
+      chips({
+        name: `${prefix}-category`,
+        label: 'Category',
+        options: categoryOptions(draft.kind),
+        value: draft.categoryId,
+        onChange: (id) => {
+          draft.categoryId = id;
+          update();
+        },
+      }),
+      errors.categoryId && h('p', { class: 'field-error' }, errors.categoryId),
+    ),
+    h(
+      'div',
+      { class: 'category-field' },
+      h('span', { class: 'field-label' }, 'Repeats'),
+      chips({
+        name: `${prefix}-cadence`,
+        label: 'Repeats',
+        options: CADENCES,
+        value: draft.cadence,
+        onChange: (c) => {
+          draft.cadence = c;
+          update();
+        },
+      }),
+      errors.cadence && h('p', { class: 'field-error' }, errors.cadence),
+    ),
+    field({
+      id: `${prefix}-next`,
+      label: 'Next due',
+      type: 'date',
+      value: draft.nextDay,
+      error: errors.nextDay,
+      onInput: (v) => {
+        draft.nextDay = v;
+      },
+    }),
+    field({
+      id: `${prefix}-note`,
+      label: 'Note',
+      value: draft.note,
+      placeholder: 'Optional',
+      error: errors.note,
+      maxlength: 200,
+      onInput: (v) => {
+        draft.note = v;
+      },
+    }),
+  ];
+}
+
 // Add a new recurring item, or edit one (`item` given). `prefill` seeds a new one.
 export function openRecurringSheet(item = null, prefill = {}) {
   const editing = Boolean(item);
@@ -103,92 +197,7 @@ export function openRecurringSheet(item = null, prefill = {}) {
     title: editing ? 'Edit recurring' : 'Add recurring',
     subtitle: 'Bills and pay that repeat. Nothing counts until you confirm it.',
     render: () => [
-      segmented({
-        label: 'Type',
-        name: 'rs-kind',
-        options: KINDS,
-        value: draft.kind,
-        onChange: (kind) => {
-          if (kind === draft.kind) return;
-          draft.kind = kind;
-          draft.categoryId = null;
-          sheet.update();
-        },
-      }),
-      amountField({
-        id: 'rs-amount',
-        value: draft.amount,
-        symbol,
-        digits,
-        error: errors.amount,
-        onInput: (v) => {
-          draft.amount = v;
-        },
-      }),
-      field({
-        id: 'rs-title',
-        label: 'Name',
-        value: draft.title,
-        placeholder: draft.kind === 'purchase' ? 'e.g. Rent' : 'e.g. Salary',
-        error: errors.title,
-        maxlength: 60,
-        onInput: (v) => {
-          draft.title = v;
-        },
-      }),
-      h(
-        'div',
-        { class: 'category-field' },
-        h('span', { class: 'field-label' }, 'Category'),
-        chips({
-          name: 'rs-category',
-          label: 'Category',
-          options: categoryOptions(draft.kind),
-          value: draft.categoryId,
-          onChange: (id) => {
-            draft.categoryId = id;
-            sheet.update();
-          },
-        }),
-        errors.categoryId && h('p', { class: 'field-error' }, errors.categoryId),
-      ),
-      h(
-        'div',
-        { class: 'category-field' },
-        h('span', { class: 'field-label' }, 'Repeats'),
-        chips({
-          name: 'rs-cadence',
-          label: 'Repeats',
-          options: CADENCES,
-          value: draft.cadence,
-          onChange: (c) => {
-            draft.cadence = c;
-            sheet.update();
-          },
-        }),
-        errors.cadence && h('p', { class: 'field-error' }, errors.cadence),
-      ),
-      field({
-        id: 'rs-next',
-        label: 'Next due',
-        type: 'date',
-        value: draft.nextDay,
-        error: errors.nextDay,
-        onInput: (v) => {
-          draft.nextDay = v;
-        },
-      }),
-      field({
-        id: 'rs-note',
-        label: 'Note',
-        value: draft.note,
-        placeholder: 'Optional',
-        error: errors.note,
-        maxlength: 200,
-        onInput: (v) => {
-          draft.note = v;
-        },
-      }),
+      ...recurringFields({ draft, errors, update: () => sheet.update(), symbol, digits }),
       h(
         'p',
         { class: 'note-box' },
