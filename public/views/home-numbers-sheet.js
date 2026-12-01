@@ -12,6 +12,7 @@ export const LAYOUTS = [
   { id: 'single', label: 'Single', help: 'One big number', preview: [[[1, 16]]] },
   { id: 'spotlight', label: 'Spotlight', help: 'One big, the rest small', preview: [[[1, 14]], [[1, 6], [1, 6], [1, 6]]] },
   { id: 'tiles', label: 'Tiles', help: 'All the same size', preview: [[[1, 10], [1, 10]], [[1, 10], [1, 10]]] },
+  { id: 'swipe', label: 'Swipe', help: 'One at a time, swipe to change', preview: [[[1, 16]], [[1.4, 4], [0.5, 4], [0.5, 4], [8, 0]]] },
 ];
 
 export const layoutLabel = (id) => (LAYOUTS.find((l) => l.id === id) ?? LAYOUTS[0]).label;

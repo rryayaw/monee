@@ -78,12 +78,137 @@ function smallNumber(id, s, size) {
   );
 }
 
+const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+let saveFocusTimer;
+
+// Swipe: one big number at a time. Native scroll-snap does the moving, so
+// touch and trackpad swipes feel like the rest of the system; a mouse can
+// drag it, the dots and arrow keys step through. Whichever number it's left
+// on is saved, so Home opens on it next time.
+function swipeNumbers(list, s) {
+  let index = Math.max(0, list.indexOf(store.data.settings.homeFocus));
+  const chip = numbersChip(metricLabel(list[index]));
+  const label = chip.querySelector('.metric-btn-label');
+
+  const track = h(
+    'div',
+    {
+      class: 'swipe-track',
+      tabindex: '0',
+      role: 'region',
+      'aria-roledescription': 'carousel',
+      'aria-label': 'Your numbers. Swipe, or use the left and right arrow keys, to switch.',
+    },
+    list.map((id, i) =>
+      h(
+        'div',
+        { class: 'swipe-slide', role: 'group', 'aria-roledescription': 'slide', 'aria-label': `${i + 1} of ${list.length}: ${metricLabel(id)}` },
+        bigBlock(id, s),
+      ),
+    ),
+  );
+  const dots = list.map((id, i) =>
+    h('button', {
+      type: 'button',
+      class: 'swipe-dot',
+      'aria-label': `Show ${metricLabel(id)}`,
+      'aria-current': i === index ? 'true' : null,
+      onclick: () => go(i),
+    }),
+  );
+
+  const width = () => track.clientWidth || 1;
+  const nearest = () => Math.min(list.length - 1, Math.max(0, Math.round(track.scrollLeft / width())));
+  const go = (i) => track.scrollTo({ left: i * width(), behavior: reduceMotion() ? 'auto' : 'smooth' });
+
+  // Dots and the chip follow the swipe as it happens…
+  function reflect(i) {
+    if (i === index) return;
+    index = i;
+    dots.forEach((d, n) => (n === i ? d.setAttribute('aria-current', 'true') : d.removeAttribute('aria-current')));
+    label.textContent = metricLabel(list[i]);
+  }
+  // …and the position is saved once it comes to rest. No redraw: only the
+  // stored setting changes, so nothing interrupts the next swipe.
+  function persist() {
+    const id = list[index];
+    if (store.data.settings.homeFocus === id) return;
+    store.data.settings.homeFocus = id;
+    clearTimeout(saveFocusTimer);
+    saveFocusTimer = setTimeout(() => api.updateSettings({ homeFocus: id }).catch(() => {}), 300);
+  }
+
+  let restTimer;
+  track.addEventListener(
+    'scroll',
+    () => {
+      reflect(nearest());
+      clearTimeout(restTimer);
+      restTimer = setTimeout(persist, 150); // for browsers without scrollend
+    },
+    { passive: true },
+  );
+  track.addEventListener('scrollend', () => {
+    clearTimeout(restTimer);
+    persist();
+  });
+  track.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    go(Math.min(list.length - 1, Math.max(0, index + (e.key === 'ArrowRight' ? 1 : -1))));
+  });
+
+  // Mouse drag (touch and trackpads scroll natively). Snapping is paused
+  // while dragging, then it glides to the next number if you dragged far
+  // enough, or back if not.
+  let drag = null;
+  track.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'mouse' || e.button !== 0 || list.length < 2) return;
+    drag = { x: e.clientX, left: track.scrollLeft, from: index, moved: false };
+    track.setPointerCapture(e.pointerId);
+  });
+  track.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x;
+    if (!drag.moved && Math.abs(dx) < 4) return;
+    drag.moved = true;
+    track.classList.add('is-dragging');
+    track.scrollLeft = drag.left - dx;
+  });
+  const endDrag = (e) => {
+    if (!drag) return;
+    const { x, from, moved } = drag;
+    drag = null;
+    track.classList.remove('is-dragging');
+    if (!moved) return;
+    const dx = x - e.clientX;
+    const step = Math.abs(dx) > width() * 0.15 ? Math.sign(dx) : 0;
+    go(Math.min(list.length - 1, Math.max(0, from + step)));
+  };
+  track.addEventListener('pointerup', endDrag);
+  track.addEventListener('pointercancel', endDrag);
+
+  // Open on the saved number. The view is mounted in the same task that
+  // builds it, so a microtask runs once the track is on the page but before
+  // anything is painted: no visible jump. (Not rAF, which doesn't run in
+  // background tabs.) If the track isn't attached yet, try next frame.
+  const restore = () => {
+    if (track.isConnected) track.scrollLeft = index * width();
+    else requestAnimationFrame(restore);
+  };
+  queueMicrotask(restore);
+
+  return h('div', { class: 'big swipe' }, chip, track, list.length > 1 && h('div', { class: 'swipe-dots' }, dots));
+}
+
 function numbers(s) {
   const { settings } = store.data;
   const list = homeMetrics(settings);
   const [main, ...rest] = list;
   const layout = list.length === 1 ? 'single' : (settings.homeLayout ?? 'single');
   switch (layout) {
+    case 'swipe':
+      return swipeNumbers(list, s);
     case 'spotlight':
       return h(
         'div',
