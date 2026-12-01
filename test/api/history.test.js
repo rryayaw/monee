@@ -31,6 +31,22 @@ test('summary for a month includes totals, categories and the daily series', asy
   }
 });
 
+test('summary for a custom range gives totals and categories for exactly those days', async () => {
+  const api = await filled();
+  try {
+    const { json } = await api.get('/api/summary?start=2026-10-31&end=2026-11-26');
+    assert.deepEqual(json.summary.period, { start: '2026-10-31', end: '2026-11-26' });
+    assert.equal(json.summary.spentMonth, 2700);
+    assert.equal(json.summary.earnedMonth, 0); // Freelance on the 27th is outside the range
+    assert.equal(json.summary.netMonth, -2700);
+    assert.equal(json.byCategory.purchase[0].total, 2700);
+    assert.equal((await api.get('/api/summary?start=2026-11-30&end=2026-11-01')).status, 422);
+    assert.equal((await api.get('/api/summary?start=2026-11-01')).status, 422);
+  } finally {
+    await api.close();
+  }
+});
+
 test('history pages through a range with filters', async () => {
   const api = await filled();
   try {
