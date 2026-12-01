@@ -1,7 +1,7 @@
 import { failFields, isPlainObject } from './errors.js';
 import { digits, formatMajorDecimal } from './money.js';
 import { CADENCES, isValidDay, today } from './dates.js';
-import { NUMBER_FORMATS, DATE_FORMATS, BIG_NUMBERS } from './settings.js';
+import { NUMBER_FORMATS, DATE_FORMATS, BIG_NUMBERS, HOME_LAYOUTS, parseHomeMetrics } from './settings.js';
 import { DEFAULT_CATEGORIES, seedCategories } from './schema.js';
 import { currency } from './currencies.js';
 import { normalizeRate } from './rates.js';
@@ -84,6 +84,10 @@ function validateV2(p) {
   if (!NUMBER_FORMATS.has(s.number_format)) fail('Backup has an unknown number format.');
   if (!DATE_FORMATS.has(s.date_format)) fail('Backup has an unknown date format.');
   if (!BIG_NUMBERS.has(s.big_number)) fail('Backup has an unknown big number choice.');
+  // Home layout settings came later; backups without them get the defaults.
+  if (s.home_metrics != null && parseHomeMetrics(s.home_metrics).error) fail('Backup has an unknown list of Home numbers.');
+  if (s.home_layout != null && !HOME_LAYOUTS.has(s.home_layout)) fail('Backup has an unknown Home layout.');
+  if (s.home_focus != null && !BIG_NUMBERS.has(s.home_focus)) fail('Backup has an unknown Home swipe position.');
   if (s.allowance !== null && (!isSafe(s.allowance) || s.allowance <= 0)) fail('Backup allowance is invalid.');
   if (!Number.isInteger(s.allowance_start_day) || s.allowance_start_day < 1 || s.allowance_start_day > 28) {
     fail('Backup allowance start day must be 1 to 28.');
@@ -182,6 +186,9 @@ export function makeBackup(db) {
           allowance_start_day: s.allowance_start_day,
           allowance_rollover: bool(s.allowance_rollover),
           start_expanded: bool(s.start_expanded),
+          home_metrics: s.home_metrics ? s.home_metrics.split(',') : null,
+          home_layout: s.home_layout ?? 'single',
+          home_focus: s.home_focus ?? null,
         },
         categories: db
           .prepare('SELECT id, kind, name, position, is_other FROM categories ORDER BY id')
@@ -289,8 +296,9 @@ export function makeBackup(db) {
         );
         db.prepare(
           `INSERT INTO settings (id, number_format, date_format, big_number, allowance, allowance_start_day,
-                                 allowance_rollover, start_expanded, rates_updated_at, show_converted)
-           VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                                 allowance_rollover, start_expanded, rates_updated_at, show_converted,
+                                 home_metrics, home_layout, home_focus)
+           VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         ).run(
           s.number_format,
           s.date_format,
@@ -301,6 +309,9 @@ export function makeBackup(db) {
           s.start_expanded ? 1 : 0,
           data.rates.updated_at,
           data.rates.show_converted,
+          s.home_metrics ? parseHomeMetrics(s.home_metrics).value : null,
+          s.home_layout ?? 'single',
+          s.home_focus ?? null,
         );
         const insCat = db.prepare('INSERT INTO categories (id, kind, name, position, is_other) VALUES (?, ?, ?, ?, ?)');
         for (const c of data.categories) insCat.run(c.id, c.kind, c.name.trim(), c.position, c.is_other ? 1 : 0);

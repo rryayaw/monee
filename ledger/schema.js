@@ -192,6 +192,17 @@ export const MIGRATIONS = [
       ALTER TABLE settings ADD COLUMN show_converted TEXT;
     `);
   },
+
+  // 11: Home can show several numbers: which ones (comma-separated, main first),
+  //     how they're laid out, and which one the Swipe layout was left on
+  (db) => {
+    db.exec(`
+      ALTER TABLE settings ADD COLUMN home_metrics TEXT;
+      ALTER TABLE settings ADD COLUMN home_layout TEXT NOT NULL DEFAULT 'single'
+        CHECK (home_layout IN ('single', 'spotlight', 'tiles', 'swipe'));
+      ALTER TABLE settings ADD COLUMN home_focus TEXT;
+    `);
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

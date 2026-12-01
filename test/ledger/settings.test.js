@@ -99,3 +99,52 @@ test('bad Home and allowance values are rejected', () => {
     cleanup();
   }
 });
+
+test('Home shows just the big number until more are chosen', () => {
+  const { ledger, cleanup } = setUp();
+  try {
+    const s = ledger.settings.get();
+    assert.deepEqual(s.homeMetrics, ['balance']);
+    assert.equal(s.homeLayout, 'single');
+    assert.equal(s.homeFocus, null);
+    assert.deepEqual(ledger.settings.update({ bigNumber: 'net_month' }).homeMetrics, ['net_month']);
+  } finally {
+    cleanup();
+  }
+});
+
+test('several Home numbers, a layout and the swipe position are saved; the first is the main one', () => {
+  const { ledger, cleanup } = setUp();
+  try {
+    const s = ledger.settings.update({
+      homeMetrics: ['spent_month', 'balance', 'allowance_left'],
+      homeLayout: 'swipe',
+      homeFocus: 'balance',
+    });
+    assert.deepEqual(s.homeMetrics, ['spent_month', 'balance', 'allowance_left']);
+    assert.equal(s.bigNumber, 'spent_month', 'big_number follows the main number');
+    assert.equal(s.homeLayout, 'swipe');
+    assert.equal(s.homeFocus, 'balance');
+  } finally {
+    cleanup();
+  }
+});
+
+test('bad Home layouts and number lists are rejected', () => {
+  const { ledger, cleanup } = setUp();
+  try {
+    for (const patch of [
+      { homeMetrics: [] },
+      { homeMetrics: ['balance', 'balance'] },
+      { homeMetrics: ['balance', 'vibes'] },
+      { homeMetrics: 'balance' },
+      { homeLayout: 'carousel' },
+      { homeFocus: 'vibes' },
+      { constructor: 'x' },
+    ]) {
+      assert.throws(() => ledger.settings.update(patch), (err) => Object.keys(err.fields).length === 1, JSON.stringify(patch));
+    }
+  } finally {
+    cleanup();
+  }
+});

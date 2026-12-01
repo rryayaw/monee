@@ -13,6 +13,7 @@ function filled() {
   ledger.entries.remove(gone.id);
   ledger.recurring.create({ kind: 'purchase', title: 'Rent', amount: '900', cadence: 'quarterly', nextDay: '2026-12-01', note: 'flat' });
   ledger.settings.update({ numberFormat: 'space', allowance: '1800', allowanceStartDay: 15, allowanceRollover: true, bigNumber: 'net_month' });
+  ledger.settings.update({ homeMetrics: ['net_month', 'balance'], homeLayout: 'spotlight', homeFocus: 'balance' });
   ledger.rates.save([{ code: 'EUR', perUnit: '0.92' }]);
   ledger.rates.setShowConverted('EUR');
   return t;
@@ -36,6 +37,8 @@ test('a v2 backup round-trips everything except deleted entries', () => {
     assert.equal(b.ledger.summary.get({ day: '2026-11-28' }).balance, 150000 - 1200 + 35000);
     assert.equal(b.ledger.rates.get().showConverted, 'EUR');
     assert.equal(b.ledger.categories.list('purchase').at(-2).name, 'Pets');
+    const home = b.ledger.settings.get();
+    assert.deepEqual([home.homeMetrics, home.homeLayout, home.homeFocus], [['net_month', 'balance'], 'spotlight', 'balance']);
   } finally {
     a.cleanup();
     b.cleanup();
@@ -107,5 +110,20 @@ test('CSV export has title, category and note columns, oldest first', () => {
     );
   } finally {
     t.cleanup();
+  }
+});
+
+test('a backup made before Home layouts restores with the single big number', () => {
+  const a = filled();
+  const b = tempLedger();
+  try {
+    const backup = a.ledger.backup.export();
+    for (const key of ['home_metrics', 'home_layout', 'home_focus']) delete backup.settings[key];
+    b.ledger.backup.restore(JSON.stringify(backup));
+    const s = b.ledger.settings.get();
+    assert.deepEqual([s.homeMetrics, s.homeLayout, s.homeFocus], [['net_month'], 'single', null]);
+  } finally {
+    a.cleanup();
+    b.cleanup();
   }
 });
