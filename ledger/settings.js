@@ -14,6 +14,22 @@ export const BIG_NUMBERS = new Set([
   'net_total',
 ]);
 
+// How Home lays out its numbers: one big one, one big with smaller ones
+// under it, equal tiles, or one at a time that you swipe through.
+export const HOME_LAYOUTS = new Set(['single', 'spotlight', 'tiles', 'swipe']);
+
+// The numbers Home shows, main first: a list of unique BIG_NUMBERS.
+export function parseHomeMetrics(value) {
+  const list = Array.isArray(value) ? value.map(String) : null;
+  if (!list || list.length < 1 || list.length > BIG_NUMBERS.size) {
+    return { error: 'Choose at least one number to show.' };
+  }
+  if (list.some((id) => !BIG_NUMBERS.has(id)) || new Set(list).size !== list.length) {
+    return { error: 'Choose each number once, from the list.' };
+  }
+  return { value: list.join(',') };
+}
+
 // Each setting: its column, how to read it from the row, and how to validate a new value.
 const FIELDS = {
   numberFormat: {
@@ -38,6 +54,32 @@ const FIELDS = {
     column: 'big_number',
     read: (v) => v,
     parse(value) {
+      const v = String(value ?? '');
+      if (!BIG_NUMBERS.has(v)) return { error: 'Choose what the big number shows.' };
+      return { value: v };
+    },
+  },
+  // Stored as "balance,spent_month"; read as a list. Empty means just the big number.
+  homeMetrics: {
+    column: 'home_metrics',
+    read: (v) => (v ? v.split(',') : null),
+    parse: parseHomeMetrics,
+  },
+  homeLayout: {
+    column: 'home_layout',
+    read: (v) => v,
+    parse(value) {
+      const v = String(value ?? '');
+      if (!HOME_LAYOUTS.has(v)) return { error: 'Choose one of the layouts.' };
+      return { value: v };
+    },
+  },
+  // The number the Swipe layout is showing, so Home opens on it next time.
+  homeFocus: {
+    column: 'home_focus',
+    read: (v) => v,
+    parse(value) {
+      if (value === null) return { value: null };
       const v = String(value ?? '');
       if (!BIG_NUMBERS.has(v)) return { error: 'Choose what the big number shows.' };
       return { value: v };
@@ -79,9 +121,12 @@ export function makeSettings(db, { getAccount }) {
   return {
     get() {
       const row = db.prepare(`SELECT ${columns().join(', ')} FROM settings WHERE id = 1`).get() ?? {};
-      return Object.fromEntries(
+      const s = Object.fromEntries(
         Object.entries(FIELDS).map(([key, f]) => [key, row[f.column] === undefined ? null : f.read(row[f.column])]),
       );
+      // Ledgers from before Home had several numbers show just their big number.
+      if (!s.homeMetrics && s.bigNumber) s.homeMetrics = [s.bigNumber];
+      return s;
     },
 
     // Only the keys given are changed.
@@ -92,7 +137,7 @@ export function makeSettings(db, { getAccount }) {
       const sets = [];
       const values = [];
       for (const [key, value] of Object.entries(patch)) {
-        const f = FIELDS[key];
+        const f = Object.hasOwn(FIELDS, key) ? FIELDS[key] : null;
         if (!f) {
           fields[key] = 'Unknown setting.';
           continue;
@@ -105,6 +150,11 @@ export function makeSettings(db, { getAccount }) {
         }
       }
       if (Object.keys(fields).length > 0) failFields(fields);
+      // The main number is the first one Home shows; keep big_number in step.
+      if (patch.homeMetrics !== undefined && patch.bigNumber === undefined) {
+        sets.push('big_number = ?');
+        values.push(String(patch.homeMetrics[0]));
+      }
       if (sets.length > 0) {
         db.exec('INSERT OR IGNORE INTO settings (id) VALUES (1)');
         db.prepare(`UPDATE settings SET ${sets.join(', ')} WHERE id = 1`).run(...values);
