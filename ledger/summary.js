@@ -53,20 +53,26 @@ export function makeSummary(db, { getAccount, settings }) {
     return carried;
   }
 
-  function allowanceFor(s, period, day, spent, openingDay) {
+  function allowanceFor(s, period, day, spent, openingDay, balance) {
     if (!s.allowance) return null;
     const carried = s.allowanceRollover
       ? carriedOver(s.allowance, s.allowanceStartDay, openingDay ?? day, period)
       : 0;
     const available = s.allowance + carried;
-    const left = available - spent;
+    // What the plan still allows. You can't spend money you don't have, so
+    // when the balance is lower, that's what's really left.
+    const planned = available - spent;
+    const limitedByBalance = balance < planned;
+    const left = limitedByBalance ? balance : planned;
     const daysInPeriod = daysBetween(period.start, period.end);
     const daysLeft = daysBetween(day, period.end);
     return {
       amount: s.allowance,
       carried,
       spent,
+      planned,
       left,
+      limitedByBalance,
       daysInPeriod,
       daysLeft,
       // The usual daily budget (the dashed line on Home's chart)…
@@ -137,15 +143,16 @@ export function makeSummary(db, { getAccount, settings }) {
         .get();
       const month = sumBetween(period.start, period.end);
 
+      const balance = account.opening + total;
       return {
         currency: account.currency,
         period,
-        balance: account.opening + total,
+        balance,
         spentMonth: month.spent,
         earnedMonth: month.earned,
         netMonth: month.earned - month.spent,
         netTotal: total,
-        allowance: allowanceFor(s, period, day, month.spent, account.openingDay),
+        allowance: allowanceFor(s, period, day, month.spent, account.openingDay, balance),
       };
     },
   };

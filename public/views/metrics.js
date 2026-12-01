@@ -40,9 +40,10 @@ export function caption(id, s) {
     case 'allowance_left': {
       const a = s.allowance;
       if (!a) return 'Set a monthly allowance in Settings';
-      return a.left > 0
-        ? `about ${fmt(a.perDayLeft)} a day for ${a.daysLeft} ${a.daysLeft === 1 ? 'day' : 'days'} left`
-        : `over by ${fmt(-a.left)} this month`;
+      const perDay = `about ${fmt(a.perDayLeft)} a day for ${a.daysLeft} ${a.daysLeft === 1 ? 'day' : 'days'} left`;
+      // Less money than the plan allows: say so, rather than promise money that isn't there.
+      if (a.limitedByBalance) return a.left > 0 ? `${perDay}, limited by your balance` : 'your balance has nothing left to spend';
+      return a.left > 0 ? perDay : `over by ${fmt(-a.left)} this month`;
     }
     case 'spent_month':
       return s.allowance ? `of ${fmt(s.allowance.amount)} allowance` : 'purchases this month';
