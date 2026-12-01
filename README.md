@@ -6,18 +6,6 @@ monee is a calm, private money ledger. No sign-up, no bank linking, no cloud, no
 
 It's for anyone who wants to keep an eye on their money without handing their financial life to an app company: students on an allowance, freelancers with uneven income, or anyone who just likes knowing where it all went.
 
----
-
-## Why monee
-
-- **Private by design.** Everything lives in a single file on your own machine. Nothing is sent anywhere, ever.
-- **Nothing to install.** One command, no packages, no build step. If you have Node.js, you're ready.
-- **Fast to use.** Log a coffee in a couple of taps. Confirm rent when it's paid. Done.
-- **Your dashboard, your way.** Put the numbers you care about up front: one big figure, a few side by side, or a stack you swipe through.
-- **Honest numbers.** Your starting balance isn't counted as income, and recurring bills don't touch your balance until you say they're paid.
-- **Your data, your way.** Download a full backup or export every entry as CSV whenever you like.
-- **Works in your currency.** Pick any currency and number format, from `$1,234.56` to `Rp 1.234,56`.
-
 ## Get started in a minute
 
 You need **Node.js 22.13 or newer** ([download it here](https://nodejs.org)). monee uses Node's built-in SQLite, so there's nothing else to install.
@@ -35,6 +23,18 @@ monee
 ```
 
 monee opens in your browser at a local `http://127.0.0.1:<port>` address. Press `Ctrl+C` in the terminal when you're done.
+
+---
+
+## Why monee
+
+- **Private by design.** Everything lives in a single file on your own machine. Nothing is sent anywhere, ever.
+- **Nothing to install.** One command, no packages, no build step. If you have Node.js, you're ready.
+- **Fast to use.** Log a coffee in a couple of taps. Confirm rent when it's paid. Done.
+- **Your dashboard, your way.** Put the numbers you care about up front: one big figure, a few side by side, or a stack you swipe through.
+- **Honest numbers.** Your starting balance isn't counted as income, and recurring bills don't touch your balance until you say they're paid.
+- **Your data, your way.** Download a full backup or export every entry as CSV whenever you like.
+- **Works in your currency.** Pick any currency and number format, from `$1,234.56` to `Rp 1.234,56`.
 
 ### Or try it without installing
 
