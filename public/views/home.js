@@ -5,7 +5,7 @@ import { spendChart } from '../ui/chart.js';
 import { api } from '../api.js';
 import { money, dayMonth, convert } from '../format.js';
 import { sectionHeader } from '../ui/rows.js';
-import { startLog } from './log.js';
+import { startLog, startRecurring } from './log.js';
 import { openRecurringSheet } from './recurring-sheet.js';
 import { openEntrySheet } from './entry-sheet.js';
 
@@ -144,7 +144,6 @@ function overview() {
       { class: 'quick-actions' },
       h('button', { type: 'button', class: 'action action-primary', onclick: () => startLog('purchase') }, 'Purchase'),
       h('button', { type: 'button', class: 'action', onclick: () => startLog('income') }, 'Income'),
-      h('button', { type: 'button', class: 'action', onclick: () => openRecurringSheet() }, 'Recurring'),
     ),
   );
 }
@@ -186,7 +185,7 @@ function comingUp() {
           { class: 'empty' },
           h('strong', null, 'Nothing coming up'),
           'Add rent, pay or subscriptions to see them before they’re due.',
-          h('button', { type: 'button', class: 'btn btn-text', onclick: () => openRecurringSheet() }, '+ Add recurring'),
+          h('button', { type: 'button', class: 'btn btn-text', onclick: () => startRecurring() }, 'Add one in Log'),
         ),
   );
 }

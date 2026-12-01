@@ -7,12 +7,20 @@ import { toast } from '../ui/toast.js';
 import { ledgerCurrency, fmt, amountForApi, amountInputText, categoryOptions, nowTime, load, entriesChanged } from './common.js';
 import { sectionHeader, entryRow, entryMeta } from '../ui/rows.js';
 import { dayMonth } from '../format.js';
-import { openRecurringSheet, cadenceLabel, nextMonth } from './recurring-sheet.js';
+import { openRecurringSheet, recurringFields, cadenceLabel, nextMonth } from './recurring-sheet.js';
 import { openCategoriesSheet } from './categories-sheet.js';
 
 const KINDS = [
   { value: 'purchase', label: 'Purchase' },
   { value: 'income', label: 'Income' },
+  { value: 'recurring', label: 'Recurring' },
+];
+
+// Inside the Recurring tab the direction reads as money out / in, so it
+// doesn't repeat the Purchase / Income switch right above it.
+const RECURRING_KINDS = [
+  { value: 'purchase', label: 'Money out' },
+  { value: 'income', label: 'Money in' },
 ];
 
 // The form keeps its own state between redraws, so typing never resets.
@@ -26,6 +34,19 @@ function blankForm(kind = 'purchase') {
 function resetForm(kind) {
   Object.assign(form, blankForm(kind));
   errors = {};
+}
+
+// The Recurring tab keeps its own draft, so switching tabs doesn't mix them.
+const rec = blankRecurring();
+let recErrors = {};
+
+function blankRecurring(kind = 'purchase') {
+  return { kind, amount: '', title: '', categoryId: null, cadence: 'monthly', nextDay: null, note: '' };
+}
+
+function resetRecurring() {
+  Object.assign(rec, blankRecurring(rec.kind));
+  recErrors = {};
 }
 
 function amountInput() {
@@ -133,22 +154,75 @@ async function submit(e) {
   }
 }
 
+function typeSwitch() {
+  return segmented({
+    label: 'Type',
+    name: 'log-type',
+    options: KINDS,
+    value: form.kind,
+    onChange: (kind) => {
+      if (kind !== form.kind) {
+        form.kind = kind;
+        form.categoryId = null;
+        store.setUi({});
+      }
+    },
+  });
+}
+
+async function submitRecurring(e) {
+  e.preventDefault();
+  try {
+    const res = await api.createRecurring({ ...rec, nextDay: rec.nextDay ?? nextMonth(store.data.today), amount: amountForApi(rec.amount) });
+    resetRecurring();
+    store.patch({ recurring: res.recurring });
+    toast(`${res.item.title} added. It counts once you confirm it.`);
+  } catch (err) {
+    recErrors = err.fields ?? {};
+    if (!Object.keys(recErrors).length) toast(err.message);
+    store.setUi({});
+  }
+}
+
+// Log → Recurring: add rent, pay or a subscription without logging it now.
+function recurringForm() {
+  const { symbol, digits } = ledgerCurrency();
+  if (!rec.nextDay) rec.nextDay = nextMonth(store.data.today);
+  return h(
+    'form',
+    { class: 'log-form', onsubmit: submitRecurring, novalidate: true, 'aria-label': 'Add a recurring item' },
+    typeSwitch(),
+    recurringFields({
+      draft: rec,
+      errors: recErrors,
+      update: () => store.setUi({}),
+      symbol,
+      digits,
+      prefix: 'log-rec',
+      kinds: RECURRING_KINDS,
+    }),
+    h('p', { class: 'note-box' }, 'Won’t change your balance. When it’s due it shows under Recurring with a Confirm button, and only counts once you tap it.'),
+    h(
+      'div',
+      { class: 'form-buttons' },
+      button({ label: 'Add recurring', kind: 'primary', type: 'submit', class: 'grow' }),
+      button({
+        label: 'Clear',
+        onClick: () => {
+          resetRecurring();
+          store.setUi({});
+        },
+      }),
+    ),
+  );
+}
+
 export function logForm() {
+  if (form.kind === 'recurring') return recurringForm();
   return h(
     'form',
     { class: 'log-form', onsubmit: submit, novalidate: true, 'aria-label': 'Log a purchase or income' },
-    segmented({
-      label: 'Type',
-      options: KINDS,
-      value: form.kind,
-      onChange: (kind) => {
-        if (kind !== form.kind) {
-          form.kind = kind;
-          form.categoryId = null;
-          store.setUi({});
-        }
-      },
-    }),
+    typeSwitch(),
     amountInput(),
     field({
       label: 'What',
@@ -273,7 +347,7 @@ export function recurringList({ limit } = {}) {
           }),
         )
       : h('p', { class: 'empty' }, h('strong', null, 'No recurring items'), 'Rent, pay, subscriptions. They wait here until you confirm them, so your balance stays real.'),
-    h('div', null, button({ label: '+ Add recurring', kind: 'text', onClick: () => openRecurringSheet() })),
+    form.kind !== 'recurring' && h('div', null, button({ label: '+ Add recurring', kind: 'text', onClick: () => startRecurring() })),
   );
 }
 
@@ -320,10 +394,19 @@ export function startLog(kind) {
   else location.hash = '#log';
 }
 
+// Opens Log on the Recurring tab, ready to type an amount.
+export function startRecurring() {
+  form.kind = 'recurring';
+  focusAmount = true;
+  if (location.hash === '#log') store.setUi({});
+  else location.hash = '#log';
+  window.scrollTo({ top: 0 });
+}
+
 export function renderLog() {
   if (focusAmount) {
     focusAmount = false;
-    requestAnimationFrame(() => document.querySelector('.log-form .amount-input')?.focus());
+    requestAnimationFrame(() => document.querySelector('.log-form .amount-input, .log-form #log-rec-amount')?.focus());
   }
   return h(
     'div',
