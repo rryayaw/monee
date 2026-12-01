@@ -24,18 +24,6 @@ monee
 
 monee opens in your browser at a local `http://127.0.0.1:<port>` address. Press `Ctrl+C` in the terminal when you're done.
 
----
-
-## Why monee
-
-- **Private by design.** Everything lives in a single file on your own machine. Nothing is sent anywhere, ever.
-- **Nothing to install.** One command, no packages, no build step. If you have Node.js, you're ready.
-- **Fast to use.** Log a coffee in a couple of taps. Confirm rent when it's paid. Done.
-- **Your dashboard, your way.** Put the numbers you care about up front: one big figure, a few side by side, or a stack you swipe through.
-- **Honest numbers.** Your starting balance isn't counted as income, and recurring bills don't touch your balance until you say they're paid.
-- **Your data, your way.** Download a full backup or export every entry as CSV whenever you like.
-- **Works in your currency.** Pick any currency and number format, from `$1,234.56` to `Rp 1.234,56`.
-
 ### Or try it without installing
 
 ```sh
@@ -49,6 +37,18 @@ npx monee
 - **You'd rather not keep anything installed**, and don't mind typing `npx monee` each time.
 
 Either way your ledger is saved in the same place (see [Your data, your responsibility](#your-data-your-responsibility)), so you can start with `npx` and install later without losing anything.
+
+---
+
+## Why monee
+
+- **Private by design.** Everything lives in a single file on your own machine. Nothing is sent anywhere, ever.
+- **Nothing to install.** One command, no packages, no build step. If you have Node.js, you're ready.
+- **Fast to use.** Log a coffee in a couple of taps. Confirm rent when it's paid. Done.
+- **Your dashboard, your way.** Put the numbers you care about up front: one big figure, a few side by side, or a stack you swipe through.
+- **Honest numbers.** Your starting balance isn't counted as income, and recurring bills don't touch your balance until you say they're paid.
+- **Your data, your way.** Download a full backup or export every entry as CSV whenever you like.
+- **Works in your currency.** Pick any currency and number format, from `$1,234.56` to `Rp 1.234,56`.
 
 ### Update or remove
 
