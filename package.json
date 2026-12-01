@@ -2,6 +2,7 @@
   "name": "monee",
   "version": "2.0.0",
   "description": "A private, local-first money ledger that runs on your own computer.",
+  "license": "MIT",
   "keywords": [
     "money",
     "budget",
