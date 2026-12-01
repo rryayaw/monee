@@ -13,7 +13,7 @@ You need **Node.js 22.13 or newer** ([download it here](https://nodejs.org)). mo
 ### Install
 
 ```sh
-npm install -g monee
+npm install -g @rryayaw/monee
 ```
 
 Then, whenever you want to use it:
@@ -27,14 +27,14 @@ monee opens in your browser at a local `http://127.0.0.1:<port>` address. Press 
 ### Or try it without installing
 
 ```sh
-npx monee
+npx @rryayaw/monee
 ```
 
 `npx` downloads monee into a temporary cache and runs it, without adding a `monee` command to your computer. It's handy when:
 
 - **You just want to try it** before deciding to keep it.
 - **You can't install global packages**, for example on a work or school computer where you don't have permission.
-- **You'd rather not keep anything installed**, and don't mind typing `npx monee` each time.
+- **You'd rather not keep anything installed**, and don't mind typing `npx @rryayaw/monee` each time.
 
 Either way your ledger is saved in the same place (see [Your data, your responsibility](#your-data-your-responsibility)), so you can start with `npx` and install later without losing anything.
 
@@ -53,8 +53,8 @@ Either way your ledger is saved in the same place (see [Your data, your responsi
 ### Update or remove
 
 ```sh
-npm install -g monee@latest   # update to the newest version
-npm uninstall -g monee        # remove the app
+npm install -g @rryayaw/monee@latest   # update to the newest version
+npm uninstall -g @rryayaw/monee        # remove the app
 ```
 
 Uninstalling removes the app, not your ledger. Your data stays in its folder until you delete it.
