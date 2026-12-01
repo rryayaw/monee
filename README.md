@@ -13,6 +13,7 @@ It's for anyone who wants to keep an eye on their money without handing their fi
 - **Private by design.** Everything lives in a single file on your own machine. Nothing is sent anywhere, ever.
 - **Nothing to install.** One command, no packages, no build step. If you have Node.js, you're ready.
 - **Fast to use.** Log a coffee in a couple of taps. Confirm rent when it's paid. Done.
+- **Your dashboard, your way.** Put the numbers you care about up front: one big figure, a few side by side, or a stack you swipe through.
 - **Honest numbers.** Your starting balance isn't counted as income, and recurring bills don't touch your balance until you say they're paid.
 - **Your data, your way.** Download a full backup or export every entry as CSV whenever you like.
 - **Works in your currency.** Pick any currency and number format, from `$1,234.56` to `Rp 1.234,56`.
@@ -70,10 +71,23 @@ Uninstalling removes the app, not your ledger. Your data stays in its folder unt
 
 monee is a binder with four tabs. Each has a compact layout and a full-page layout, switched with the button at the top right.
 
-- **Home:** one big number (your balance, or allowance left, spent, earned or net), quick actions, what's coming up, a daily spending chart against your allowance, and your latest entries.
-- **Log:** add a purchase or income with a category, date, time and note. Confirm recurring items when they're paid, and edit or undo anything you logged today.
+- **Home:** your numbers up front, quick Purchase and Income buttons, what's coming up, a daily spending chart against your allowance, and your latest entries.
+- **Log:** add a purchase or income with a category, date, time and note, or switch to **Recurring** to add rent, pay or a subscription. Confirm recurring items when they're paid, and edit or undo anything you logged today.
 - **History:** pick any month from a list, or a custom date range, to see totals, spending or income by category, and every entry grouped by day, with search and filters.
-- **Settings:** currency and conversion rates, starting balance, the big number, monthly allowance, categories, backups, and Delete all.
+- **Settings:** currency and conversion rates, starting balance, Home numbers, monthly allowance, categories, backups, and Delete all.
+
+### Make Home yours
+
+Tap the label above Home's big number (or go to Settings → Home numbers) to choose what you see. Tick any of six numbers (balance, allowance left, spent, earned, net this month and net since you started), pick which one is the main one, and choose a layout:
+
+| Layout | What it looks like |
+| --- | --- |
+| **Single** | One big number. Clean and simple. |
+| **Spotlight** | Your main number big, the others small underneath. |
+| **Tiles** | Every number the same size, two to a row. |
+| **Swipe** | One big number at a time. Swipe (or drag, or use the arrow keys) to flip through them. monee remembers where you left off and opens there next time. |
+
+Your choice is saved in your ledger, so it's the same every time you open monee.
 
 ### How the money works
 
