@@ -7,7 +7,7 @@ import { resetIds } from './ui/controls.js';
 import { captureFocus, restoreFocus } from './ui/focus.js';
 import { renderLog, setEntryOpener } from './views/log.js';
 import { openEntrySheet } from './views/entry-sheet.js';
-import { renderHome, setPeek } from './views/home.js';
+import { renderHome } from './views/home.js';
 import { renderHistory, resetHistory } from './views/history.js';
 import { renderSettings } from './views/settings.js';
 import { renderOnboarding } from './views/onboarding.js';
@@ -69,7 +69,6 @@ function render() {
 function syncTab() {
   const tab = tabFromHash(location.hash);
   if (tab !== store.ui.tab) {
-    setPeek(null); // Home always comes back to your default big number
     resetHistory();
     store.setUi({ tab });
   }
