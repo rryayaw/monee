@@ -119,7 +119,7 @@ What monee *does* do is stay out of reach of the network. The server only listen
 3. **Treat backups and CSV exports like bank statements.** They contain everything, in plain text.
 4. **Keep Node.js up to date** so the runtime monee depends on gets security fixes.
 
-monee is provided as is, with no warranty. You're in charge of your own data, and that's the point.
+monee is provided as is, with no warranty (see [License](#license)). You're in charge of your own data, and that's the point.
 
 ## For developers
 
@@ -141,3 +141,7 @@ cd monee
 npm start   # run the app
 npm test    # run the tests
 ```
+
+## License
+
+[MIT](LICENSE). Use it, change it, share it; just keep the copyright notice.
