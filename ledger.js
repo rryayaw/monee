@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, openSync, closeSync, chmodSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { InputError } from './ledger/errors.js';
 import { digits } from './ledger/money.js';
@@ -21,9 +21,27 @@ export { InputError, digits, CADENCES, today, isValidDay, advanceRecurringDate, 
 // Opens (or creates) the ledger in `dir` and returns one object per area:
 // account, categories, entries, recurring, settings, rates, summary,
 // history and backup. See ledger/*.js for what each can do.
+// Makes the ledger file readable by its owner only. Created empty with that
+// mode first so it is never briefly readable by others; existing files (and
+// SQLite's -wal/-shm side files, which copy the main file's mode) are fixed
+// too. The folder itself is only locked down when Monee creates it, since a
+// MONEE_DATA_DIR may be a folder the user shares with other things.
+function privateFile(file) {
+  if (!existsSync(file)) closeSync(openSync(file, 'a', 0o600));
+  for (const f of [file, `${file}-wal`, `${file}-shm`]) {
+    try {
+      chmodSync(f, 0o600);
+    } catch {
+      // missing side file, or a file system without Unix permissions (Windows)
+    }
+  }
+}
+
 export function openLedger(dir) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const db = new DatabaseSync(join(dir, 'ledger.db'));
+  const file = join(dir, 'ledger.db');
+  privateFile(file);
+  const db = new DatabaseSync(file);
   try {
     migrate(db);
   } catch (err) {
