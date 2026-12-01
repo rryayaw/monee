@@ -4,14 +4,26 @@ import { store } from '../store.js';
 import { api } from '../api.js';
 import { monthYear, dayMonth } from '../format.js';
 import { fmt, load } from './common.js';
-import { segmented, button, chips } from '../ui/controls.js';
+import { segmented, button, chips, field } from '../ui/controls.js';
 import { sectionHeader, entryRow, entryMeta } from '../ui/rows.js';
 import { ledgerCurrency } from './common.js';
 import { shortDate } from '../format.js';
 import { openEntrySheet } from './entry-sheet.js';
 
-// Which month (allowance period) is on screen: any day inside it.
-const view = { day: null, catKind: 'purchase', showAllCats: false, pages: 1, q: '', type: 'all', categoryId: '' };
+// What's on screen: a month (allowance period, any day inside it) by default,
+// or a custom range picked from presets or two dates.
+const view = {
+  mode: 'month',
+  day: null,
+  preset: '30d',
+  range: null,
+  catKind: 'purchase',
+  showAllCats: false,
+  pages: 1,
+  q: '',
+  type: 'all',
+  categoryId: '',
+};
 const PAGE = 20;
 
 const addDays = (iso, n) => {
@@ -19,57 +31,153 @@ const addDays = (iso, n) => {
   return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
 };
 
+// Same day of the month, n months later (start days are 1–28, so always valid).
+const addMonths = (iso, n) => {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1 + n, d)).toISOString().slice(0, 10);
+};
+
+// The month containing `day` when months start on `startDay` (mirrors ledger/summary.js).
+function periodFor(day, startDay = 1) {
+  const [y, m, d] = day.split('-').map(Number);
+  const start = new Date(Date.UTC(y, m - 1 - (d < startDay ? 1 : 0), startDay)).toISOString().slice(0, 10);
+  return { start, end: addDays(addMonths(start, 1), -1) };
+}
+
+const startDay = () => store.data.settings.allowanceStartDay ?? 1;
+
+const periodLabel = ({ start, end }, thisYear) =>
+  // calendar months read as "November 2026"; payday months as "15 Nov – 14 Dec"
+  start.endsWith('-01') ? monthYear(start) : `${dayMonth(start, thisYear)} – ${dayMonth(end, thisYear)}`;
+
+// Every month from the one the ledger started in up to now, newest first.
+function monthOptions() {
+  const { today, account } = store.data;
+  const current = periodFor(today, startDay());
+  const first = account?.openingDay && account.openingDay < current.start ? account.openingDay : current.start;
+  const months = [];
+  for (let p = current; months.length < 600; p = periodFor(addDays(p.start, -1), startDay())) {
+    months.push(p);
+    if (p.start <= first) break;
+  }
+  return months;
+}
+
+const PRESETS = [
+  { value: '7d', label: 'Last 7 days' },
+  { value: '30d', label: 'Last 30 days' },
+  { value: '90d', label: 'Last 3 months' },
+  { value: 'year', label: 'This year' },
+  { value: 'all', label: 'All time' },
+];
+
+function presetRange(preset) {
+  const { today, account } = store.data;
+  const back = { '7d': 6, '30d': 29, '90d': 89 }[preset];
+  if (back !== undefined) return { start: addDays(today, -back), end: today };
+  if (preset === 'year') return { start: `${today.slice(0, 4)}-01-01`, end: today };
+  const opening = account?.openingDay;
+  return { start: opening && opening < today ? opening : addDays(today, -364), end: today };
+}
+
+// The dates currently shown, whichever mode is on.
+function currentRange() {
+  if (view.mode === 'range') return view.preset === 'custom' && view.range ? view.range : presetRange(view.preset);
+  return periodFor(view.day ?? store.data.today, startDay());
+}
+
 function monthData() {
+  const { entriesVersion = 0, settings } = store.data;
+  if (view.mode === 'range') {
+    const { start, end } = currentRange();
+    return load('history:summary', ['range', start, end, entriesVersion].join(':'), () => api.rangeSummary(start, end));
+  }
   const day = view.day ?? store.data.today;
-  const { settings } = store.data;
-  const key = [day, store.data.entriesVersion ?? 0, settings.allowanceStartDay].join(':');
+  const key = [day, entriesVersion, settings.allowanceStartDay].join(':');
   return load('history:summary', key, () => api.summary(day));
 }
 
-function monthSwitcher(summary, total) {
+const redraw = (patch) => {
+  Object.assign(view, patch, { pages: 1 });
+  store.setUi({});
+};
+
+// The dates come from the view, not the loaded summary, so the picker updates
+// at once while the numbers below catch up.
+function periodPicker(period, total) {
   const { today } = store.data;
-  const { period } = summary;
-  const isCurrent = period.start <= today && today <= period.end;
   const thisYear = Number(today.slice(0, 4));
-  const go = (day) => {
-    view.day = day;
-    view.pages = 1;
-    store.setUi({});
+  const end = period.end > today ? today : period.end;
+  const count = total === undefined ? '' : ` · ${total} ${total === 1 ? 'entry' : 'entries'}`;
+  const days = Math.round((Date.parse(period.end) - Date.parse(period.start)) / 86400000) + 1;
+
+  const monthPicker = () =>
+    h(
+      'label',
+      { class: 'period-month' },
+      h('span', { class: 'visually-hidden' }, 'Month'),
+      h(
+        'select',
+        { id: 'hist-month', class: 'period-select', onchange: (e) => redraw({ day: e.target.value }) },
+        monthOptions().map((p) =>
+          h('option', { value: p.start, selected: p.start === period.start }, periodLabel(p, thisYear)),
+        ),
+      ),
+    );
+
+  const rangePicker = () => {
+    const setDates = (patch) => {
+      let { start, end: to } = { ...currentRange(), ...patch };
+      if (!start || !to) return;
+      if (start > to) [start, to] = [to, start];
+      redraw({ preset: 'custom', range: { start, end: to } });
+    };
+    return h(
+      'div',
+      { class: 'period-range' },
+      chips({
+        label: 'Range',
+        name: 'hist-preset',
+        options: PRESETS,
+        value: view.preset,
+        onChange: (preset) => redraw({ preset }),
+      }),
+      h(
+        'div',
+        { class: 'field-pair' },
+        field({ label: 'From', type: 'date', value: period.start, max: today, onChange: (v) => setDates({ start: v }) }),
+        field({ label: 'To', type: 'date', value: period.end, max: today, onChange: (v) => setDates({ end: v }) }),
+      ),
+    );
   };
-  const end = isCurrent ? today : period.end;
+
   return h(
     'div',
-    { class: 'month' },
+    { class: 'period' },
     h(
       'div',
-      { class: 'month-switcher' },
-      h(
-        'button',
-        { type: 'button', class: 'icon-btn round', 'aria-label': 'Previous month', onclick: () => go(addDays(period.start, -1)) },
-        icon(ICONS.chevronLeft),
-      ),
-      h(
-        'h2',
-        { class: 'month-title t-title', 'aria-live': 'polite' },
-        // calendar months read as "November 2026"; payday months as "15 Nov – 14 Dec"
-        period.start.endsWith('-01') ? monthYear(period.start) : `${dayMonth(period.start, thisYear)} – ${dayMonth(period.end, thisYear)}`,
-      ),
-      h(
-        'button',
-        {
-          type: 'button',
-          class: 'icon-btn round',
-          'aria-label': 'Next month',
-          disabled: isCurrent,
-          onclick: () => go(addDays(period.end, 1)),
-        },
-        icon(ICONS.chevronRight),
-      ),
+      { class: 'period-head' },
+      view.mode === 'month'
+        ? monthPicker()
+        : h('h2', { class: 't-title' }, `${dayMonth(period.start, thisYear)} – ${dayMonth(end, thisYear)}`),
+      segmented({
+        label: 'Period',
+        name: 'hist-mode',
+        options: [
+          { value: 'month', label: 'Month' },
+          { value: 'range', label: 'Range' },
+        ],
+        value: view.mode,
+        onChange: (mode) => redraw({ mode }),
+      }),
     ),
+    view.mode === 'range' && rangePicker(),
     h(
       'p',
-      { class: 'month-sub t-caption muted' },
-      `${dayMonth(period.start, thisYear)} – ${dayMonth(end, thisYear)}${total === undefined ? '' : ` · ${total} ${total === 1 ? 'entry' : 'entries'}`}`,
+      { class: 't-caption muted', 'aria-live': 'polite' },
+      view.mode === 'month'
+        ? `${dayMonth(period.start, thisYear)} – ${dayMonth(end, thisYear)}${count}`
+        : `${days} ${days === 1 ? 'day' : 'days'}${count}`,
     ),
   );
 }
@@ -269,7 +377,7 @@ function entriesList(period) {
           h(
             'div',
             { class: 'empty' },
-            h('strong', null, 'No entries this month'),
+            h('strong', null, view.mode === 'month' ? 'No entries this month' : 'No entries in this range'),
             'Everything you log shows up here, grouped by day.',
             h('a', { class: 'btn btn-secondary', href: '#log' }, 'Go to Log'),
           ),
@@ -297,6 +405,7 @@ function entriesList(period) {
 export function renderHistory() {
   const slot = monthData();
   const data = slot.value;
+  const period = currentRange();
   return h(
     'div',
     { class: 'view view-history' },
@@ -308,16 +417,16 @@ export function renderHistory() {
         h(
           'div',
           { class: 'history-summary' },
-          monthSwitcher(data.summary, filtersOn() ? undefined : entriesData(data.summary.period).value?.total),
+          periodPicker(period, filtersOn() ? undefined : entriesData(period).value?.total),
           stats(data.summary),
         ),
         byCategory(data),
       ),
-    data && h('div', { class: 'history-right' }, entriesList(data.summary.period)),
+    data && h('div', { class: 'history-right' }, entriesList(period)),
   );
 }
 
 // Leaving History and coming back starts on the current month again.
 export const resetHistory = () => {
-  Object.assign(view, { day: null, pages: 1 });
+  Object.assign(view, { mode: 'month', day: null, preset: '30d', range: null, pages: 1 });
 };

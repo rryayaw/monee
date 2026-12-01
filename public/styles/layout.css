@@ -422,28 +422,61 @@
   gap: 20px;
 }
 
-.month {
+/* Period picker: month dropdown (or range title) with the Month/Range switch beside it */
+.period {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding-bottom: 18px;
-  border-bottom: 1px solid var(--rule);
+  gap: 10px;
 }
 
-.month-switcher {
+.period-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  width: 100%;
+  gap: 12px;
+  flex-wrap: wrap;
+  min-height: 40px;
 }
 
+.period-month {
+  min-width: 0;
+}
+
+/* Looks like the page title, opens the month list */
+.period-select {
+  appearance: none;
+  max-width: 100%;
+  padding: 4px 30px 4px 0;
+  border: 0;
+  border-radius: var(--radius-small);
+  background: transparent
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23111111' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E")
+    no-repeat right 6px center / 14px;
+  font: var(--title);
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  cursor: pointer;
+  field-sizing: content;
+}
+
+.period-select:hover {
+  background-color: var(--subtle);
+}
+
+.period-range {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Spent / Earned / Net on a soft panel instead of hairlines */
 .stats {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 12px;
-  padding-bottom: 18px;
-  border-bottom: 1px solid var(--rule);
+  padding: 14px 16px;
+  border-radius: var(--radius-control);
+  background: var(--subtle);
 }
 
 .stat {
@@ -455,6 +488,19 @@
 .stat-value {
   font: 500 20px / 1.2 var(--font);
   letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+/* Keep "Rp 1,045,000" on one line in three phone-width columns */
+@media (max-width: 480px) {
+  .stats {
+    gap: 8px;
+    padding: 12px;
+  }
+
+  .stat-value {
+    font-size: 15px;
+  }
 }
 
 .cat-bars {

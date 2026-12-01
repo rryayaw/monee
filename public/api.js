@@ -64,6 +64,7 @@ export const api = {
   changeCurrency: (body) => request('POST', '/account/currency', body),
 
   summary: (day) => request('GET', `/summary${qs({ day })}`),
+  rangeSummary: (start, end) => request('GET', `/summary${qs({ start, end })}`),
   history: (params) => request('GET', `/history${qs(params)}`),
 
   restore: (json) => request('POST', '/restore', { json }),

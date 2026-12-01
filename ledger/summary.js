@@ -79,6 +79,13 @@ export function makeSummary(db, { getAccount, settings }) {
   return {
     periodFor: (day = today()) => periodFor(day, settings.get().allowanceStartDay ?? 1),
 
+    // Spent, earned and net for any date range (both ends included), in the
+    // same shape as get()'s month totals so History can show either.
+    totals({ start, end }) {
+      const { spent, earned } = sumBetween(start, end);
+      return { period: { start, end }, spentMonth: spent, earnedMonth: earned, netMonth: earned - spent };
+    },
+
     // Totals per category for a period, biggest first, with each one's share (0–1).
     byCategory(kind, { start, end }) {
       const sign = kind === 'income' ? '>' : '<';
