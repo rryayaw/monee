@@ -98,6 +98,7 @@ test('rollover carries unused allowance from earlier months', () => {
   const { ledger, cleanup } = setUp(); // started 2026-10-01
   try {
     ledger.settings.update({ allowance: '1000', allowanceRollover: true });
+    log(ledger, 'income', '1000', '2026-10-01'); // enough money that the balance doesn't cap what's left
     log(ledger, 'purchase', '700', '2026-10-15'); // October: 300 unused
     log(ledger, 'purchase', '200', '2026-11-05');
     const a = ledger.summary.get({ day: '2026-11-28' }).allowance;
@@ -148,6 +149,29 @@ test('daily spending covers every day of the period', () => {
     assert.equal(days.length, 30);
     assert.deepEqual(days[0], { day: '2026-11-01', spent: 0 });
     assert.deepEqual(days[2], { day: '2026-11-03', spent: 1250 });
+  } finally {
+    cleanup();
+  }
+});
+
+test('allowance left never shows more than the balance', () => {
+  const { ledger, cleanup } = tempLedger();
+  try {
+    // This month's 2,000 already received and counted in the starting balance; plan set to 4,000.
+    ledger.account.setup({ currency: 'USD', opening: '2000', openingDay: '2026-12-01' });
+    ledger.settings.update({ allowance: '4000' });
+    log(ledger, 'purchase', '332.69', '2026-12-01');
+    const a = ledger.summary.get({ day: '2026-12-01' }).allowance;
+    assert.equal(a.planned, 400000 - 33269);
+    assert.equal(a.left, 200000 - 33269, 'capped at the balance');
+    assert.equal(a.limitedByBalance, true);
+    assert.equal(a.perDayLeft, Math.floor((200000 - 33269) / 31));
+
+    // A plan within what you have isn't touched.
+    ledger.settings.update({ allowance: '2000' });
+    const b = ledger.summary.get({ day: '2026-12-01' }).allowance;
+    assert.equal(b.left, 200000 - 33269);
+    assert.equal(b.limitedByBalance, false);
   } finally {
     cleanup();
   }

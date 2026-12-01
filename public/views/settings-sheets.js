@@ -143,6 +143,20 @@ function openAllowanceSheet() {
     subtitle: 'How much you plan to spend each month.',
     render: () => {
       const a = store.data.summary.allowance;
+      // The money you had to spend this month: what's in your balance now
+      // plus what you've already spent. An allowance above that can't be met.
+      const { balance, spentMonth } = store.data.summary;
+      const available = balance + spentMonth;
+      const warning = h('p', { class: 'note-box', role: 'status' });
+      const checkAmount = () => {
+        const minor = Math.round(Number(amountForApi(draft.amount)) * 10 ** digits);
+        const over = Number.isFinite(minor) && minor > available;
+        warning.hidden = !over;
+        warning.textContent = over
+          ? `That’s more than you have this month (${fmt(available)}). Allowance left won’t show more than your balance.`
+          : '';
+      };
+      checkAmount();
       return [
         amountField({
           id: 'al-amount',
@@ -152,8 +166,10 @@ function openAllowanceSheet() {
           error: errors.allowance,
           onInput: (v) => {
             draft.amount = v;
+            checkAmount(); // updates the note in place, so typing isn't interrupted
           },
         }),
+        warning,
         h(
           'div',
           { class: 'category-field' },
@@ -211,7 +227,13 @@ function openAllowanceSheet() {
           h(
             'div',
             { class: 'note-box preview' },
-            h('strong', null, `This month: ${fmt(a.left)} left of ${fmt(a.amount + a.carried)}`),
+            h(
+              'strong',
+              null,
+              a.limitedByBalance
+                ? `This month: ${fmt(a.left)} left, limited by your balance`
+                : `This month: ${fmt(a.left)} left of ${fmt(a.amount + a.carried)}`,
+            ),
             h(
               'span',
               null,
