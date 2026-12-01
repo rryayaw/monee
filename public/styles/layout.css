@@ -312,6 +312,84 @@
   }
 }
 
+/* Swipe: one number per slide, snapped by the browser's own scrolling */
+.swipe-track {
+  position: relative; /* keeps each slide's screen-reader text inside, not stretching the page */
+  display: flex;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain; /* a swipe at the ends doesn't go "back" a page */
+  scrollbar-width: none;
+  cursor: grab;
+  border-radius: var(--radius-small);
+}
+
+.swipe-track::-webkit-scrollbar {
+  display: none;
+}
+
+.swipe-track:focus-visible {
+  box-shadow: var(--focus);
+}
+
+.swipe-track.is-dragging {
+  scroll-snap-type: none;
+  cursor: grabbing;
+  user-select: none;
+}
+
+.swipe-slide {
+  flex: 0 0 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  scroll-snap-align: start;
+  scroll-snap-stop: always; /* one number per swipe, however hard you flick */
+}
+
+.swipe-dots {
+  display: flex;
+  margin-left: -6px;
+}
+
+/* A wide hit area around a small dot; the current one stretches into a pill */
+.swipe-dot {
+  display: grid;
+  place-items: center;
+  height: 20px;
+  padding: 0 3px;
+  border: 0;
+  background: none;
+}
+
+.swipe-dot::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: var(--pill);
+  background: var(--soft);
+  transition:
+    width 0.25s ease,
+    background-color 0.25s ease;
+}
+
+.swipe-dot:hover::before {
+  background: var(--muted);
+}
+
+.swipe-dot[aria-current='true']::before {
+  width: 18px;
+  background: var(--ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .swipe-dot::before {
+    transition: none;
+  }
+}
+
 /* Layout picker cards (Home numbers sheet) */
 .layout-cards {
   display: grid;
