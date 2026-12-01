@@ -1,51 +1,117 @@
 # monee.
 
-A private money ledger that runs on your own computer. No account, no bank linking, no cloud. Open it, see what you have, log what changed, close it.
+**Your money, on your computer, and nowhere else.**
 
-## Start
+monee is a calm, private money ledger. No sign-up, no bank linking, no cloud, no ads, no tracking. Open it, see what you have, log what changed, close it. That's the whole idea.
 
-Needs Node.js 22.13 or newer (it uses the built-in `node:sqlite`). There are no packages to install.
+It's for anyone who wants to keep an eye on their money without handing their financial life to an app company: students on an allowance, freelancers with uneven income, or anyone who just likes knowing where it all went.
+
+---
+
+## Why monee
+
+- **Private by design.** Everything lives in a single file on your own machine. Nothing is sent anywhere, ever.
+- **Nothing to install.** One command, no packages, no build step. If you have Node.js, you're ready.
+- **Fast to use.** Log a coffee in a couple of taps. Confirm rent when it's paid. Done.
+- **Honest numbers.** Your starting balance isn't counted as income, and recurring bills don't touch your balance until you say they're paid.
+- **Your data, your way.** Download a full backup or export every entry as CSV whenever you like.
+- **Works in your currency.** Pick any currency and number format, from `$1,234.56` to `Rp 1.234,56`.
+
+## Get started in a minute
+
+You need **Node.js 22.13 or newer** ([download it here](https://nodejs.org)). monee uses Node's built-in SQLite, so there's nothing else to install.
+
+### Install
 
 ```sh
-npm start
+npm install -g monee
 ```
 
-Monee opens in your browser at a local `http://127.0.0.1:<port>` address. Press `Ctrl+C` in the terminal to stop it.
+Then, whenever you want to use it:
 
-- `node cli.js --no-browser` starts it without opening the browser.
-- `MONEE_PORT=4517 npm start` uses a fixed port instead of a random one.
-- `MONEE_DATA_DIR=/some/folder npm start` keeps the ledger somewhere else.
+```sh
+monee
+```
 
-## What's in it
+monee opens in your browser at a local `http://127.0.0.1:<port>` address. Press `Ctrl+C` in the terminal when you're done.
 
-The app is a binder with four tabs. Each has a compact layout and a full-page layout, switched with the button at the top right.
+### Or try it without installing
 
-- **Home**: one big number (Balance by default, or allowance left, spent, earned or net), quick actions, what's coming up, a daily spending chart against your allowance, and recent entries.
-- **Log**: log a purchase or income with a category, date, time and note. Confirm recurring items when they're paid, and edit or undo anything you logged today.
-- **History**: any month's totals, spending or income by category, and every entry grouped by day, with search and filters.
-- **Settings**: currency and conversion rates, starting balance, the big number, monthly allowance, categories, backups, and Delete all.
+```sh
+npx monee
+```
+
+`npx` downloads monee into a temporary cache and runs it, without adding a `monee` command to your computer. It's handy when:
+
+- **You just want to try it** before deciding to keep it.
+- **You can't install global packages**, for example on a work or school computer where you don't have permission.
+- **You'd rather not keep anything installed**, and don't mind typing `npx monee` each time.
+
+Either way your ledger is saved in the same place (see [Your data, your responsibility](#your-data-your-responsibility)), so you can start with `npx` and install later without losing anything.
+
+### Update or remove
+
+```sh
+npm install -g monee@latest   # update to the newest version
+npm uninstall -g monee        # remove the app
+```
+
+Uninstalling removes the app, not your ledger. Your data stays in its folder until you delete it.
+
+### Options
+
+| Command | What it does |
+| --- | --- |
+| `monee --no-browser` | Starts without opening the browser. |
+| `MONEE_PORT=4517 monee` | Uses a fixed port instead of a random one, so you can bookmark it. |
+| `MONEE_DATA_DIR=/some/folder monee` | Keeps your ledger in a folder you choose. |
+
+## What's inside
+
+monee is a binder with four tabs. Each has a compact layout and a full-page layout, switched with the button at the top right.
+
+- **Home:** one big number (your balance, or allowance left, spent, earned or net), quick actions, what's coming up, a daily spending chart against your allowance, and your latest entries.
+- **Log:** add a purchase or income with a category, date, time and note. Confirm recurring items when they're paid, and edit or undo anything you logged today.
+- **History:** pick any month from a list, or a custom date range, to see totals, spending or income by category, and every entry grouped by day, with search and filters.
+- **Settings:** currency and conversion rates, starting balance, the big number, monthly allowance, categories, backups, and Delete all.
 
 ### How the money works
 
-- **Your starting balance isn't income.** It sets your balance without touching monthly totals.
-- **Recurring items don't count until you confirm them.** Rent and pay show as coming up and only change your balance once you tap Confirm.
-- **Categories are yours.** Defaults are included. Add, rename, reorder or remove them; removed ones move their entries to Other.
-- **The ledger has one currency.** Changing it converts every amount at a rate you confirm first. Conversion rates for other currencies are typed in by you and dated when saved. They're never fetched.
-- **Deleting is undoable**, and you can download a full backup (`.json`) or export every entry as CSV at any time. Restoring accepts backups from Monee v1 too.
+- **Your starting balance isn't income.** It sets your balance without inflating your monthly totals.
+- **Recurring items wait for you.** Rent and pay show as coming up and only change your balance once you tap Confirm.
+- **Categories are yours.** Sensible defaults are included. Add, rename, reorder or remove them; removed ones move their entries to Other.
+- **One currency per ledger.** Changing it converts every amount at a rate you confirm first. Rates for other currencies are typed in by you and dated when saved. monee never fetches them.
+- **Mistakes are fixable.** Deleting is undoable, and a backup can be restored at any time.
 
-## Where your data lives
+## Your data, your responsibility
 
-One SQLite file, `ledger.db`:
+monee has **no built-in security of its own**. That's the trade-off for being fully local: there's no company holding your data, but there's also no account, password, encryption or backup service protecting it. **Keeping it safe is up to you.**
 
-- Windows: `%LOCALAPPDATA%\Monee\ledger.db`
-- macOS: `~/Library/Application Support/Monee/ledger.db`
-- Linux: `$XDG_DATA_HOME/Monee/ledger.db` (usually `~/.local/share/Monee/ledger.db`)
+Here's exactly what that means:
 
-It isn't encrypted, so treat it like any private file. The server only listens on `127.0.0.1`, refuses requests for any other host name, and only accepts changes from its own page.
+- **Your ledger is one unencrypted SQLite file**, `ledger.db`:
+  - macOS: `~/Library/Application Support/Monee/ledger.db`
+  - Windows: `%LOCALAPPDATA%\Monee\ledger.db`
+  - Linux: `$XDG_DATA_HOME/Monee/ledger.db` (usually `~/.local/share/Monee/ledger.db`)
+- **Anyone who can use your computer, or read that file, can see your finances.** There's no app password or lock screen.
+- **There's no automatic cloud backup.** If your disk fails or the file is deleted, the data is gone unless you've saved a backup.
 
-## Code
+What monee *does* do is stay out of reach of the network. The server only listens on `127.0.0.1` (your own machine), refuses requests addressed to any other host name, and only accepts changes from its own page. It isn't meant to be exposed to the internet or shared over your local network, so please don't put it behind a proxy or port-forward it.
 
-| Folder | What's there |
+**A few simple habits go a long way:**
+
+1. **Lock your computer** with a password, and turn on full-disk encryption (FileVault on macOS, BitLocker on Windows, LUKS on Linux).
+2. **Download a backup regularly** from Settings and keep a copy somewhere safe, such as an encrypted drive.
+3. **Treat backups and CSV exports like bank statements.** They contain everything, in plain text.
+4. **Keep Node.js up to date** so the runtime monee depends on gets security fixes.
+
+monee is provided as is, with no warranty. You're in charge of your own data, and that's the point.
+
+## For developers
+
+Plain JavaScript, no framework, no dependencies.
+
+| Path | What's there |
 | --- | --- |
 | `cli.js` | Opens the ledger, starts the server, opens the browser. |
 | `ledger/` | The ledger itself, one file per area (entries, recurring, categories, settings, rates, summary, history, backup), plus schema migrations. |
@@ -53,8 +119,11 @@ It isn't encrypted, so treat it like any private file. The server only listens o
 | `public/` | The app: plain ES modules and CSS, no build step. Styles follow the Figma "Minimal" design tokens. |
 | `test/` | `node --test` suites for the ledger, the API and the client's formatting. |
 
-```sh
-npm test
-```
+To run it from source:
 
-The v1 spec is kept in `docs/v1-workflows.md` for reference.
+```sh
+git clone https://github.com/rryayaw/monee.git
+cd monee
+npm start   # run the app
+npm test    # run the tests
+```
