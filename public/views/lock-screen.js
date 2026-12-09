@@ -101,8 +101,6 @@ export function renderLockScreen(root, { retryAfter = 0, onUnlocked }) {
       h(
         'main',
         { class: 'lock-panel' },
-        h('div', { class: 'lock-brand' }, wordmark(), h('span', { class: 'lock-date' }, today())),
-        h('span', { class: 'lock-badge', 'aria-hidden': 'true' }, icon(ICONS.lock, { size: 22 })),
         h(
           'div',
           { class: 'lock-titles' },
@@ -157,6 +155,7 @@ export function renderLockScreen(root, { retryAfter = 0, onUnlocked }) {
           h('code', null, 'monee --reset-password'),
         ),
       ),
+      h('footer', { class: 'lock-brand' }, wordmark(), h('span', { class: 'lock-date' }, today())),
     ),
   );
   document.title = 'Locked · monee.';
