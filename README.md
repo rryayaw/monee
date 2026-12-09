@@ -132,7 +132,7 @@ Your choice is saved in your ledger, so it's the same every time you open monee.
 | :--- | :--- |
 | `monee` | Starts monee and opens it in your browser. |
 | `monee --no-browser` | Starts without opening the browser. |
-| `monee phone` | Sets up [using monee on your phone](#use-it-on-your-phone). `monee phone off` undoes it. |
+| `monee phone` | Sets up [using monee on your phone](#use-it-on-your-phone), like Settings → On your phone. `monee phone off` undoes it. |
 | `MONEE_PORT=4517 monee` | Uses a fixed port instead of a random one, so you can bookmark it. |
 | `MONEE_DATA_DIR=/some/folder monee` | Keeps your ledger in a folder you choose. |
 | `MONEE_ALLOWED_ORIGIN=https://my-mac.tail1234.ts.net monee` | Also accepts that address, if you set up phone access yourself instead of with `monee phone`. Comma-separate several. |
@@ -143,16 +143,12 @@ Your choice is saved in your ledger, so it's the same every time you open monee.
 monee still runs on your computer, and your ledger stays there. Your phone opens it over [Tailscale](https://tailscale.com), a free private network between your own devices. Nothing is reachable from the internet.
 
 1. Install Tailscale on your computer ([download](https://tailscale.com/download)) and on your phone (App Store or Google Play). Sign in on both with the same account.
-2. Run:
+2. In monee, open **Settings → On your phone** and press **Turn on**. (Or run `monee phone` in a terminal.)
 
-   ```bash
-   monee phone
-   ```
-
-   It asks you to set an app password if you haven't, starts monee in the background (on a Mac it also starts when you log in), shares it with your Tailscale devices, and shows a QR code. The first time, Tailscale may print a link to turn on HTTPS for your network; open it, then run `monee phone` again.
+   It needs an app password, starts monee in the background (on a Mac it also starts when you log in), shares it with your Tailscale devices only, and shows a QR code. The first time, Tailscale may ask you to turn on HTTPS for your devices; follow its link, then press Turn on again.
 3. Scan the QR code with your phone's camera, then add the page to your Home Screen (Safari: Share → Add to Home Screen; Chrome: menu → Install app).
 
-Your computer has to be awake for the phone to reach it. The app reloads your numbers whenever you switch back to it, so entries made on one device show up on the other. Run `monee phone off` to turn it all off.
+Your computer has to be awake for the phone to reach it. The app reloads your numbers whenever you switch back to it, so entries made on one device show up on the other. Turn it off in the same place, or with `monee phone off`. While it's on, the app password can't be turned off; `monee --reset-password` turns phone access off too.
 
 ### Update or remove
 
