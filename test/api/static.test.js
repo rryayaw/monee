@@ -42,3 +42,27 @@ test('static serving refuses paths outside public/ and unknown files', async () 
     await api.close();
   }
 });
+
+test('the app can be added to a Home Screen: manifest and icons', async () => {
+  const api = await startApi();
+  try {
+    const manifest = await api.get('/manifest.webmanifest');
+    assert.equal(manifest.status, 200);
+    assert.match(manifest.headers.get('content-type'), /^application\/manifest\+json/);
+    assert.equal(manifest.json.display, 'standalone');
+    assert.equal(manifest.json.start_url, '/');
+    for (const icon of manifest.json.icons) assert.equal((await api.get(`/${icon.src}`)).status, 200, icon.src);
+    for (const path of ['/apple-touch-icon.png', '/icon-192.png', '/icon-512.png']) {
+      const res = await api.get(path);
+      assert.equal(res.status, 200, path);
+      assert.equal(res.headers.get('content-type'), 'image/png');
+    }
+    assert.match(manifest.headers.get('content-security-policy'), /manifest-src 'self'/);
+    const page = await api.get('/');
+    assert.match(page.text, /rel="manifest" href="\.\/manifest\.webmanifest"/);
+    assert.match(page.text, /rel="apple-touch-icon"/);
+    assert.equal((await api.get('/manifest.json')).status, 404, 'only the real manifest');
+  } finally {
+    await api.close();
+  }
+});
