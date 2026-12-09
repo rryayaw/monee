@@ -14,6 +14,7 @@ import { renderSettings } from './views/settings.js';
 import { renderOnboarding } from './views/onboarding.js';
 import { renderLockScreen } from './views/lock-screen.js';
 import { forgetConfirmed } from './views/confirm-password.js';
+import { toast } from './ui/toast.js';
 import './views/settings-sheets.js';
 import './views/currency-sheet.js';
 import './views/data-settings.js';
@@ -138,24 +139,94 @@ for (const type of ['pointerdown', 'keydown', 'wheel', 'touchstart']) {
 setInterval(() => {
   const lock = lockSettings();
   if (lock && Date.now() - lastActive >= lock.idleMinutes * 60_000) lockNow();
+  if (refreshPending) refresh();
 }, 5000);
-// Coming back to the tab: check it wasn't locked meanwhile (idle, or another tab).
-document.addEventListener('visibilitychange', async () => {
-  if (document.visibilityState !== 'visible' || !lockSettings()) return;
-  try {
-    const status = await api.lockStatus();
-    if (status.enabled && !status.unlocked) showLock(status.retryAfter);
-  } catch {
-    // not running; the next request will say so
+
+// ── Fresh data when coming back ───────────────────────────────────────────
+// The same ledger can be open on the computer and a phone, so coming back to
+// the app reloads it (and picks up a new day after midnight). It waits while
+// a sheet is open or a field is being typed in, so nothing half-typed is lost.
+let refreshing = false;
+let refreshPending = false;
+let lastRefresh = 0;
+
+const busyEditing = () => {
+  if (document.querySelector('dialog[open]')) return true;
+  const el = document.activeElement;
+  return Boolean(el && root.contains(el) && el.matches('input, textarea, select, [contenteditable]'));
+};
+
+async function refresh() {
+  if (locked || !store.data || refreshing) return;
+  if (busyEditing()) {
+    refreshPending = true;
+    return;
   }
+  if (Date.now() - lastRefresh < 2500) return;
+  refreshing = true;
+  refreshPending = false;
+  try {
+    const data = await api.state();
+    if (locked || busyEditing()) {
+      refreshPending = !locked;
+      return;
+    }
+    // A new entriesVersion makes Home, Log and History reload their lists too.
+    store.setData({ ...data, entriesVersion: (store.data?.entriesVersion ?? 0) + 1 });
+  } catch (err) {
+    // 401 shows the lock screen by itself; otherwise keep what's on screen.
+    if (err.status !== 401) toast('Couldn’t refresh. Is the computer running monee awake?');
+  } finally {
+    refreshing = false;
+    lastRefresh = Date.now();
+  }
+}
+
+// Coming back to the tab or the Home Screen app: check it wasn't locked
+// meanwhile (idle, or another tab), then reload.
+async function onReturn() {
+  if (locked || !store.data) return;
+  if (lockSettings()) {
+    try {
+      const status = await api.lockStatus();
+      if (status.enabled && !status.unlocked) return showLock(status.retryAfter);
+    } catch {
+      // not reachable; refresh() says so
+    }
+  }
+  refresh();
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') onReturn();
 });
+window.addEventListener('pageshow', (e) => {
+  if (e.persisted) onReturn();
+});
+
+// Monee isn't reachable (stopped, or the computer is asleep): say so with a
+// way to try again instead of a dead end.
+function showOffline(message) {
+  mount(
+    root,
+    h(
+      'div',
+      { class: 'offline', role: 'alert' },
+      h('p', { class: 'offline-title' }, 'Can’t reach monee'),
+      h('p', { class: 'offline-text' }, message),
+      h('button', { type: 'button', class: 'btn btn-primary', onclick: () => {
+        mount(root, h('p', { class: 'loading' }, 'Opening your ledger…'));
+        start();
+      } }, 'Try again'),
+    ),
+  );
+}
 
 async function openApp() {
   let data;
   try {
     data = await api.state();
   } catch (err) {
-    if (err.status !== 401) mount(root, h('p', { class: 'loading', role: 'alert' }, err.message));
+    if (err.status !== 401) showOffline(err.message);
     return;
   }
   // "Start in full page" decides the layout each time Monee opens.
@@ -178,7 +249,7 @@ async function start() {
   try {
     status = await api.lockStatus();
   } catch (err) {
-    mount(root, h('p', { class: 'loading', role: 'alert' }, err.message));
+    showOffline(err.message);
     return;
   }
   if (status.enabled && !status.unlocked) showLock(status.retryAfter);
