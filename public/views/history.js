@@ -9,6 +9,7 @@ import { sectionHeader, entryRow, entryMeta } from '../ui/rows.js';
 import { ledgerCurrency } from './common.js';
 import { shortDate } from '../format.js';
 import { openEntrySheet } from './entry-sheet.js';
+import { downloadWithPassword } from './confirm-password.js';
 
 // What's on screen: a month (allowance period, any day inside it) by default,
 // or a custom range picked from presets or two dates.
@@ -397,7 +398,15 @@ function entriesList(period) {
               store.setUi({});
             },
           }),
-        h('a', { class: 'btn btn-text', href: '/api/export.csv', download: '' }, 'Export CSV'),
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'btn btn-text',
+            onclick: () => downloadWithPassword('/api/export.csv', 'Enter your password to export every entry.'),
+          },
+          'Export CSV',
+        ),
       ),
   );
 }
