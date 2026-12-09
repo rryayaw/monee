@@ -15,6 +15,16 @@ const base =
 const dir = process.env.MONEE_DATA_DIR || join(base, 'Monee');
 const ledger = openLedger(dir);
 
+// Forgot the app password? Anyone who can run this already has the ledger file,
+// so turning the password off here gives nothing away.
+if (process.argv.includes('--reset-password')) {
+  const { enabled } = ledger.lock.status();
+  ledger.lock.remove();
+  ledger.close();
+  console.log(enabled ? 'The app password is off. Run monee to open your ledger and set a new one.' : 'No app password was set.');
+  process.exit(0);
+}
+
 const server = createServer(
   createHandler({ ledger, getHost: () => `127.0.0.1:${server.address().port}` }),
 );

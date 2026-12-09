@@ -13,6 +13,7 @@ import { makeSummary } from './ledger/summary.js';
 import { makeHistory } from './ledger/history.js';
 import { makeBackup } from './ledger/backup-v2.js';
 import { makeSettings } from './ledger/settings.js';
+import { makeLock } from './ledger/lock.js';
 import { csvSafeTextCell } from './ledger/backup.js';
 import { CADENCES, today, isValidDay, advanceRecurringDate } from './ledger/dates.js';
 
@@ -20,7 +21,7 @@ export { InputError, digits, CADENCES, today, isValidDay, advanceRecurringDate, 
 
 // Opens (or creates) the ledger in `dir` and returns one object per area:
 // account, categories, entries, recurring, settings, rates, summary,
-// history and backup. See ledger/*.js for what each can do.
+// history, backup and lock (the optional app password). See ledger/*.js for what each can do.
 // Makes the ledger file readable by its owner only. Created empty with that
 // mode first so it is never briefly readable by others; existing files (and
 // SQLite's -wal/-shm side files, which copy the main file's mode) are fixed
@@ -59,6 +60,7 @@ export function openLedger(dir) {
   const summary = makeSummary(db, { getAccount, settings });
   const history = makeHistory(db);
   const backup = makeBackup(db);
+  const lock = makeLock(db);
 
   return {
     close: () => db.close(),
@@ -71,5 +73,6 @@ export function openLedger(dir) {
     summary,
     history,
     backup,
+    lock,
   };
 }

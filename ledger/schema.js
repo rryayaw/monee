@@ -203,6 +203,20 @@ export const MIGRATIONS = [
       ALTER TABLE settings ADD COLUMN home_focus TEXT;
     `);
   },
+
+  // 12: an optional app password (a salted scrypt hash, never the password itself)
+  //     and how long the app may sit idle before it locks again. Kept apart from
+  //     settings so backups never carry it and restores never change it.
+  (db) => {
+    db.exec(`
+      CREATE TABLE app_lock (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        password_hash TEXT NOT NULL,
+        idle_minutes INTEGER NOT NULL DEFAULT 15 CHECK (idle_minutes IN (1, 5, 15, 60)),
+        changed_at TEXT NOT NULL
+      );
+    `);
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
