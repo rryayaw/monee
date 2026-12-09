@@ -2,12 +2,20 @@
 // an ApiError carrying the server's message and per-field messages.
 
 export class ApiError extends Error {
-  constructor(status, message, fields = {}) {
+  constructor(status, message, fields = {}, retryAfter = 0) {
     super(message);
     this.status = status;
     this.fields = fields;
+    this.retryAfter = retryAfter;
   }
 }
+
+// Called when the server says Monee is locked (idle too long, or locked in
+// another tab), so the app can show the lock screen.
+let onLocked = () => {};
+export const whenLocked = (fn) => {
+  onLocked = fn;
+};
 
 async function request(method, path, body) {
   const init = { method, headers: { Accept: 'application/json' } };
@@ -23,7 +31,9 @@ async function request(method, path, body) {
   }
   const data = await res.json().catch(() => null);
   if (!res.ok) {
-    throw new ApiError(res.status, data?.error?.message ?? 'Something went wrong.', data?.error?.fields ?? {});
+    if (res.status === 401 && data?.error?.locked) onLocked();
+    const e = data?.error;
+    throw new ApiError(res.status, e?.message ?? 'Something went wrong.', e?.fields ?? {}, e?.retryAfter ?? 0);
   }
   return data;
 }
@@ -69,4 +79,12 @@ export const api = {
 
   restore: (json) => request('POST', '/restore', { json }),
   deleteAll: () => request('POST', '/delete-all', { confirm: 'DELETE' }),
+
+  lockStatus: () => request('GET', '/lock'),
+  unlock: (password) => request('POST', '/unlock', { password }),
+  lock: () => request('POST', '/lock'),
+  ping: () => request('GET', '/lock/ping'),
+  setPassword: (body) => request('PUT', '/password', body),
+  removePassword: (current) => request('POST', '/password/remove', { current }),
+  setLockAfter: (idleMinutes) => request('PATCH', '/lock', { idleMinutes }),
 };
