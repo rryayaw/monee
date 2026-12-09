@@ -8,3 +8,4 @@ import './settings.js';
 import './rates.js';
 import './history.js';
 import './backup.js';
+import './lock.js';

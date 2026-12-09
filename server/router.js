@@ -1,11 +1,13 @@
 import { serveStatic, APP_CSP } from './static.js';
 import './routes/index.js';
 import { handleApi } from './api.js';
+import { makeGuard } from './lock.js';
 
 // Builds the request handler. `getHost` returns "127.0.0.1:<port>" once the
 // server is listening; requests for any other Host are refused, which blocks
 // DNS-rebinding attacks from web pages.
 export function createHandler({ ledger, getHost }) {
+  const guard = makeGuard(ledger);
   return async function handle(req, res) {
     const host = getHost();
     res.setHeader('Cache-Control', 'no-store');
@@ -29,7 +31,7 @@ export function createHandler({ ledger, getHost }) {
     const { pathname, searchParams } = parsedUrl;
 
     if (pathname === '/api' || pathname.startsWith('/api/')) {
-      return handleApi(req, res, { ledger, host, pathname: pathname.slice(4) || '/', searchParams });
+      return handleApi(req, res, { ledger, guard, host, pathname: pathname.slice(4) || '/', searchParams });
     }
 
     // Everything else is the app itself, from public/.

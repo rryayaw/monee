@@ -5,19 +5,21 @@ const MAX_JSON_BYTES = 65536;
 export const MAX_RESTORE_BYTES = 4 * 1048576;
 
 export class HttpError extends Error {
-  constructor(status, message) {
+  constructor(status, message, extra = {}) {
     super(message);
     this.status = status;
+    this.extra = extra;
   }
 }
 
 // Routes are [method, path pattern, handler]. Named groups in the pattern
 // become `params`. Handlers return the JSON body to send (status 200), or
-// throw InputError (422) / HttpError.
+// throw InputError (422) / HttpError. When an app password is set, every route
+// needs an unlocked session unless it's registered with `open: true`.
 const routes = [];
 
-export function route(method, pattern, handler, { maxBytes = MAX_JSON_BYTES } = {}) {
-  routes.push({ method, pattern: new RegExp(`^${pattern}$`), handler, maxBytes });
+export function route(method, pattern, handler, { maxBytes = MAX_JSON_BYTES, open = false } = {}) {
+  routes.push({ method, pattern: new RegExp(`^${pattern}$`), handler, maxBytes, open });
 }
 
 function sendJson(res, status, data) {
@@ -40,7 +42,7 @@ async function readJson(req, maxBytes) {
   }
 }
 
-export async function handleApi(req, res, { ledger, host, pathname, searchParams }) {
+export async function handleApi(req, res, { ledger, guard, host, pathname, searchParams }) {
   try {
     const writes = req.method !== 'GET' && req.method !== 'HEAD';
     if (writes) {
@@ -61,8 +63,11 @@ export async function handleApi(req, res, { ledger, host, pathname, searchParams
       if (!match) continue;
       allowed = true;
       if (r.method !== req.method) continue;
+      if (!r.open && !guard.unlocked(req, { touch: true })) {
+        throw new HttpError(401, 'Monee is locked. Enter your password.', { locked: true });
+      }
       const body = writes ? await readJson(req, r.maxBytes) : {};
-      const data = await r.handler({ ledger, params: match.groups ?? {}, query: searchParams, body, req, res });
+      const data = await r.handler({ ledger, guard, params: match.groups ?? {}, query: searchParams, body, req, res });
       if (!res.headersSent) sendJson(res, 200, data ?? { ok: true });
       return;
     }
@@ -73,7 +78,7 @@ export async function handleApi(req, res, { ledger, host, pathname, searchParams
       return sendJson(res, 422, { error: { message: err.message, fields: err.fields ?? {} } });
     }
     if (err instanceof HttpError) {
-      return sendJson(res, err.status, { error: { message: err.message } });
+      return sendJson(res, err.status, { error: { message: err.message, ...err.extra } });
     }
     console.error(err);
     return sendJson(res, 500, { error: { message: 'Something went wrong. Your data is unchanged.' } });

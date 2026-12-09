@@ -20,6 +20,7 @@ export function appState(ledger) {
     rates: ledger.rates.get(),
     recurring: ledger.recurring.list(),
     summary: ledger.summary.get(),
+    lock: ledger.lock.status(),
   };
 }
 
