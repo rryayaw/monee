@@ -1224,6 +1224,13 @@ button.setting-row:hover {
   color: var(--muted);
 }
 
+/* The reset command is for a computer's terminal, so phones don't show it */
+@media (max-width: 560px) {
+  .lock-foot {
+    display: none;
+  }
+}
+
 .lock-field.shake {
   animation: lock-shake 0.36s ease;
 }
