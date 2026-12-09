@@ -6,7 +6,7 @@ import { CURRENCIES } from '../../ledger/currencies.js';
 // Before setup, only the currency list (for first launch) is filled in.
 export function appState(ledger) {
   const account = ledger.account.get();
-  const base = { today: today(), currencies: CURRENCIES };
+  const base = { today: today(), currencies: CURRENCIES, lock: ledger.lock.status() };
   if (!account) return { ...base, ready: false };
   return {
     ...base,
@@ -20,7 +20,6 @@ export function appState(ledger) {
     rates: ledger.rates.get(),
     recurring: ledger.recurring.list(),
     summary: ledger.summary.get(),
-    lock: ledger.lock.status(),
   };
 }
 
