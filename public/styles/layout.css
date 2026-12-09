@@ -1040,3 +1040,47 @@ button.setting-row:hover {
     padding: 24px 18px;
   }
 }
+
+/* Lock screen (app password) */
+.lock {
+  width: min(440px, calc(100vw - 24px));
+}
+
+.lock-card {
+  gap: 22px;
+}
+
+.lock-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--subtle);
+  color: var(--ink);
+}
+
+.lock-card code,
+.sheet code {
+  font: 400 12px / 1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--subtle);
+  border: 1px solid var(--rule);
+  white-space: nowrap;
+}
+
+.check-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.check-row input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--ink);
+}

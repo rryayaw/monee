@@ -57,6 +57,7 @@ export const ROWS = {
   ledger: [],
   home: [],
   categories: [],
+  security: [],
   data: [],
   danger: [],
 };
@@ -108,6 +109,7 @@ export function renderSettings() {
       ROWS.ledger.length > 0 && group('Ledger', 'The basics every number depends on.', rowsOf('ledger'), 'set-ledger'),
       group('Home', 'What you see first when Monee opens.', homeRows, 'set-home'),
       group('Categories', 'Sort purchases and income your way. Defaults are included.', categoryRows, 'set-categories'),
+      ROWS.security.length > 0 && group('Security', 'An optional password for this app. No account needed.', rowsOf('security'), 'set-security'),
       ROWS.data.length > 0 && group('Data and backup', 'Everything stays on this device. No account, no sync.', rowsOf('data'), 'set-data'),
       ROWS.danger.length > 0 && group('Danger zone', 'These can’t be undone.', rowsOf('danger'), 'set-danger'),
     ),
