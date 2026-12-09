@@ -11,6 +11,8 @@ import { makeGuard } from './lock.js';
 // their hosts are accepted, and writes may come from them. `phone` (from
 // cli/phone.js) sets phone access up from Settings.
 // `now` is for tests that need the session clock to move.
+const FORWARDED = ['x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'forwarded', 'tailscale-user-login'];
+
 export function createHandler({ ledger, getHost, now, allowedOrigins = [], phone = null }) {
   const guard = makeGuard(ledger, now ? { now } : undefined);
   return async function handle(req, res) {
@@ -32,8 +34,11 @@ export function createHandler({ ledger, getHost, now, allowedOrigins = [], phone
     // Reached through a configured https:// name (tailscale serve), so the
     // session cookie can be marked Secure.
     req.viaHttps = Boolean(extra && extra.origin.startsWith('https:'));
-    // Opened on this computer, not through another device's address.
-    req.local = req.headers.host === host;
+    // Opened on this computer, not through another device. Anything that came
+    // through a proxy (tailscale serve adds X-Forwarded-For and Tailscale-*
+    // headers) counts as another device, whatever Host it claims.
+    const forwarded = FORWARDED.some((name) => req.headers[name] !== undefined);
+    req.local = req.headers.host === host && !forwarded;
     const origins = new Set([`http://${host}`, ...allowed.map((o) => o.origin)]);
 
     let parsedUrl;

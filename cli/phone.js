@@ -108,6 +108,12 @@ function defaultRun(cmd, args) {
   return { status: r.error ? null : r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '' };
 }
 
+// The link Tailscale prints to turn on HTTPS. Only its own login site is
+// trusted, since the page shows it as a link.
+export function findApproveLink(text) {
+  return String(text).match(/https:\/\/login\.tailscale\.com\/[A-Za-z0-9/?=&._~%-]+/)?.[0] ?? null;
+}
+
 // `tailscale serve --bg`. The first time on a network, Tailscale prints a
 // link to turn on HTTPS and waits; that link is passed back instead of waiting.
 function defaultServe(bin, args) {
@@ -125,11 +131,11 @@ function defaultServe(bin, args) {
     }, 20000);
     const onData = (chunk) => {
       out += chunk;
-      const link = out.match(/https:\/\/login\.tailscale\.com\/[^\s"'<>]+/);
+      const link = findApproveLink(out);
       if (link) {
         clearTimeout(timer);
         child.kill();
-        resolve({ status: null, out, approve: link[0] });
+        resolve({ status: null, out, approve: link });
       }
     };
     child.stdout.on('data', onData);
