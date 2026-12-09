@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { openLedger } from './ledger.js';
 import { createHandler } from './server/router.js';
 import { parseAllowedOrigins } from './server/origins.js';
-import { readPhoneConfig, runPhone } from './cli/phone.js';
+import { makePhone, runPhone } from './cli/phone.js';
 
 const base =
   process.platform === 'win32'
@@ -18,21 +18,36 @@ const base =
 const dir = process.env.MONEE_DATA_DIR || join(base, 'Monee');
 const ledger = openLedger(dir);
 
+// Phone access over Tailscale: `monee phone`, or Settings → On your phone.
+let phone;
+let envOrigins;
+try {
+  phone = makePhone({ dir, home: homedir(), cli: fileURLToPath(import.meta.url) });
+  // Extra addresses set by hand (MONEE_ALLOWED_ORIGIN), on top of the phone's.
+  envOrigins = parseAllowedOrigins(process.env.MONEE_ALLOWED_ORIGIN);
+} catch (err) {
+  console.error(err.message);
+  process.exit(1);
+}
+
 // Forgot the app password? Anyone who can run this already has the ledger file,
 // so turning the password off here gives nothing away.
 if (process.argv.includes('--reset-password')) {
   const { enabled } = ledger.lock.status();
   ledger.lock.remove();
+  // Phone access needs a password, so it goes off too.
+  const hadPhone = Boolean(phone.config());
+  if (hadPhone) phone.turnOff();
   ledger.close();
   console.log(enabled ? 'The app password is off. Run monee to open your ledger and set a new one.' : 'No app password was set.');
+  if (hadPhone) console.log('Phone access is off too. Turn it back on after setting a new password.');
   process.exit(0);
 }
 
-// `monee phone`: set up (or `monee phone off`) using monee on your phone.
 if (process.argv[2] === 'phone') {
   let code = 1;
   try {
-    code = await runPhone(process.argv.slice(3), { dir, ledger, home: homedir(), cli: fileURLToPath(import.meta.url) });
+    code = await runPhone(process.argv.slice(3), { ledger, phone });
   } catch (err) {
     console.error(err.message);
   }
@@ -40,24 +55,22 @@ if (process.argv[2] === 'phone') {
   process.exit(code);
 }
 
-// Optional extra addresses: the phone setup saved by `monee phone`, and any in
-// MONEE_ALLOWED_ORIGIN.
-let allowedOrigins;
-let phone;
-try {
-  phone = readPhoneConfig(dir);
-  allowedOrigins = parseAllowedOrigins([phone?.origin, process.env.MONEE_ALLOWED_ORIGIN].filter(Boolean).join(','));
-} catch (err) {
-  console.error(err.message);
+if (phone.damaged) {
+  console.error(phone.damaged.message);
   process.exit(1);
 }
 
 const server = createServer(
-  createHandler({ ledger, allowedOrigins, getHost: () => `127.0.0.1:${server.address().port}` }),
+  createHandler({
+    ledger,
+    phone,
+    allowedOrigins: () => [...envOrigins, ...phone.origins()],
+    getHost: () => `127.0.0.1:${server.address().port}`,
+  }),
 );
 
 // A random free port by default; phone access uses a fixed one, and MONEE_PORT picks any.
-const port = Number(process.env.MONEE_PORT ?? phone?.port ?? 0);
+const port = Number(process.env.MONEE_PORT ?? phone.config()?.port ?? 0);
 if (!Number.isInteger(port) || port < 0 || port > 65535) {
   console.error('MONEE_PORT must be a port number from 0 to 65535.');
   process.exit(1);
@@ -99,8 +112,9 @@ server.on('error', async (err) => {
 server.listen(port, '127.0.0.1', () => {
   const url = `http://127.0.0.1:${server.address().port}`;
   console.log(`Monee: ${url}\nLedger: ${join(dir, 'ledger.db')}`);
-  for (const o of allowedOrigins) console.log(`Also allowed: ${o.origin}`);
-  if (allowedOrigins.length && !ledger.lock.status().enabled) {
+  const extra = [...envOrigins, ...phone.origins()];
+  for (const o of extra) console.log(`Also allowed: ${o.origin}`);
+  if (extra.length && !ledger.lock.status().enabled) {
     console.warn('Warning: monee can be reached from other devices, but no app password is set. Set one in Settings → Security.');
   }
   console.log('Press Ctrl+C to stop.');

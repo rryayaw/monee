@@ -76,8 +76,12 @@ route('PUT', '/password', async ({ ledger, guard, req, res, body }) => {
 });
 
 // Turns the password off. Needs the current one.
-route('POST', '/password/remove', async ({ ledger, guard, req, res, body }) => {
+route('POST', '/password/remove', async ({ ledger, guard, phone, req, res, body }) => {
   if (!ledger.lock.status().enabled) failFields({ current: 'There’s no password to turn off.' });
+  // Phone access always needs a password.
+  if (phone?.config()) {
+    throw new HttpError(409, 'Turn off phone access first (Settings → On your phone). It needs the password.');
+  }
   await requirePassword(guard, res, body.current, 'current');
   ledger.lock.remove();
   guard.closeAll();

@@ -6,10 +6,12 @@ import { makeGuard } from './lock.js';
 // Builds the request handler. `getHost` returns "127.0.0.1:<port>" once the
 // server is listening; requests for any other Host are refused, which blocks
 // DNS-rebinding attacks from web pages. `allowedOrigins` (from
-// server/origins.js) adds origins such as a Tailscale HTTPS name: their hosts
-// are accepted, and writes may come from them.
+// server/origins.js, or a function returning them, since phone access can be
+// turned on while monee runs) adds origins such as a Tailscale HTTPS name:
+// their hosts are accepted, and writes may come from them. `phone` (from
+// cli/phone.js) sets phone access up from Settings.
 // `now` is for tests that need the session clock to move.
-export function createHandler({ ledger, getHost, now, allowedOrigins = [] }) {
+export function createHandler({ ledger, getHost, now, allowedOrigins = [], phone = null }) {
   const guard = makeGuard(ledger, now ? { now } : undefined);
   return async function handle(req, res) {
     const host = getHost();
@@ -23,13 +25,16 @@ export function createHandler({ ledger, getHost, now, allowedOrigins = [] }) {
       res.end(text);
     }
 
-    const extra = allowedOrigins.find((o) => o.host === req.headers.host);
+    const allowed = typeof allowedOrigins === 'function' ? allowedOrigins() : allowedOrigins;
+    const extra = allowed.find((o) => o.host === req.headers.host);
     if (req.headers.host !== host && !extra) return sendText(403, 'Local requests only.');
     // Pages may only make changes from this monee's own address or a configured one.
     // Reached through a configured https:// name (tailscale serve), so the
     // session cookie can be marked Secure.
     req.viaHttps = Boolean(extra && extra.origin.startsWith('https:'));
-    const origins = new Set([`http://${host}`, ...allowedOrigins.map((o) => o.origin)]);
+    // Opened on this computer, not through another device's address.
+    req.local = req.headers.host === host;
+    const origins = new Set([`http://${host}`, ...allowed.map((o) => o.origin)]);
 
     let parsedUrl;
     try {
@@ -40,7 +45,7 @@ export function createHandler({ ledger, getHost, now, allowedOrigins = [] }) {
     const { pathname, searchParams } = parsedUrl;
 
     if (pathname === '/api' || pathname.startsWith('/api/')) {
-      return handleApi(req, res, { ledger, guard, origins, pathname: pathname.slice(4) || '/', searchParams });
+      return handleApi(req, res, { ledger, guard, phone, origins, pathname: pathname.slice(4) || '/', searchParams });
     }
 
     // Everything else is the app itself, from public/.
