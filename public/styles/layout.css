@@ -105,8 +105,14 @@
 }
 
 @media (max-width: 560px) {
-  .binder {
+  .binder,
+  .binder.is-expanded {
+    width: calc(100vw - 24px);
     margin-top: calc(16px + env(safe-area-inset-top));
+  }
+  /* Full page makes no difference on a phone, so its button and setting go. */
+  .wide-only {
+    display: none !important;
   }
   .card {
     padding: 18px 16px 22px;
