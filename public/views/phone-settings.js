@@ -8,7 +8,7 @@ import { withPassword } from './confirm-password.js';
 import { openPasswordSheet } from './security-settings.js';
 import { ROWS, row } from './settings.js';
 
-// Settings → On your phone: the same setup as `monee phone`, from the app.
+// Settings → Security → Phone access: the same setup as `monee phone`, from the app.
 // The server does the work (see cli/phone.js); this sheet walks through it.
 
 // Some responses (restore, setup) replace the whole state without `phone`,
@@ -225,16 +225,15 @@ function openPhoneSheet() {
   load();
 }
 
-ROWS.phone.push(
+ROWS.security.push(
   Object.assign(
     () =>
       row({
-        label: 'Use on your phone',
-        description: isOn() ? 'Your phone can open monee through Tailscale.' : 'Open monee on your phone through Tailscale.',
+        label: 'Phone access',
         value: isOn() ? 'On' : 'Off',
         open: openPhoneSheet,
         key: 'set-phone',
       }),
-    { order: 10 },
+    { order: 30 },
   ),
 );

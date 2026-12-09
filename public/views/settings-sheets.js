@@ -5,7 +5,6 @@ import { openSheet } from '../ui/sheet.js';
 import { toast } from '../ui/toast.js';
 import { store } from '../store.js';
 import { api } from '../api.js';
-import { dayMonth } from '../format.js';
 import { ROWS, row, saveSetting } from './settings.js';
 import { openHomeNumbersSheet, homeNumbersSummary } from './home-numbers-sheet.js';
 import { fmt, ledgerCurrency, amountInputText, amountForApi } from './common.js';
@@ -16,10 +15,9 @@ const register = (group, order, render) => {
 };
 
 // Home numbers: which numbers Home shows and how they're laid out.
-register('home', 10, () =>
+register('display', 10, () =>
   row({
     label: 'Home numbers',
-    description: 'What Home shows, and the layout.',
     value: homeNumbersSummary(store.data.settings),
     open: openHomeNumbersSheet,
     key: 'set-big-number',
@@ -97,12 +95,9 @@ function openOpeningSheet() {
   });
 }
 
-register('ledger', 20, () =>
+register('money', 20, () =>
   row({
     label: 'Starting balance',
-    description: store.data.account.openingDay
-      ? `What you had on ${dayMonth(store.data.account.openingDay)}. Not counted as income.`
-      : 'What you had when you started. Not counted as income.',
     value: fmt(store.data.account.opening),
     open: openOpeningSheet,
     key: 'set-opening',
@@ -274,10 +269,9 @@ function ordinal(n) {
   return `${n}${s}`;
 }
 
-register('home', 20, () =>
+register('money', 30, () =>
   row({
     label: 'Monthly allowance',
-    description: 'Used for allowance left and daily pace.',
     value: store.data.settings.allowance ? fmt(store.data.settings.allowance) : 'Off',
     open: openAllowanceSheet,
     key: 'set-allowance',
