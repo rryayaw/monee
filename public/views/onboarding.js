@@ -1,5 +1,5 @@
 import { h, mount } from '../ui/dom.js';
-import { chips, button } from '../ui/controls.js';
+import { chips, button, field } from '../ui/controls.js';
 import { amountField } from '../ui/amount.js';
 import { wordmark } from '../ui/binder.js';
 import { store } from '../store.js';
@@ -38,6 +38,9 @@ const draft = {
   opening: '',
   allowance: '',
   startDay: 1,
+  withAllowance: false,
+  password: '',
+  confirm: '',
   errors: {},
   saving: false,
 };
@@ -200,14 +203,104 @@ function stepAllowance() {
     ),
     footer(
       button({ label: 'Back', kind: 'text', onClick: () => go(2) }),
-      button({ label: 'Skip for now', onClick: () => finish(false) }),
-      button({ label: 'Open monee', kind: 'primary', onClick: () => finish(true) }),
+      button({ label: 'Skip for now', onClick: () => allowanceDone(false) }),
+      button({ label: askPassword() ? 'Continue' : 'Open monee', kind: 'primary', onClick: () => allowanceDone(true) }),
+    ),
+  ];
+}
+
+// The password step is skipped when one is already set (kept through
+// "Delete all data"); it's changed from Settings, which asks for the old one.
+const askPassword = () => !store.data.lock?.enabled;
+const stepCount = () => (askPassword() ? 4 : 3);
+
+function allowanceDone(withAllowance) {
+  draft.withAllowance = withAllowance;
+  if (askPassword()) go(4);
+  else finish();
+}
+
+const MIN_PASSWORD = 8;
+
+function stepPassword() {
+  const setAndOpen = () => {
+    const errors = {};
+    if ([...draft.password].length < MIN_PASSWORD) errors.password = `Use at least ${MIN_PASSWORD} characters.`;
+    else if (draft.confirm !== draft.password) errors.confirm = 'The two passwords don’t match.';
+    draft.errors = errors;
+    if (Object.keys(errors).length) return redraw();
+    finish({ password: draft.password });
+  };
+  return [
+    head('Lock monee with a password?', 'Optional. monee will ask for it when it opens and after it sits idle. No account needed.'),
+    h(
+      'form',
+      {
+        class: 'stack',
+        novalidate: true,
+        onsubmit: (e) => {
+          e.preventDefault();
+          setAndOpen();
+        },
+      },
+      field({
+        id: 'ob-password',
+        label: 'Password',
+        type: 'password',
+        name: 'new-password',
+        autocomplete: 'new-password',
+        maxlength: '128',
+        spellcheck: 'false',
+        autocapitalize: 'off',
+        value: draft.password,
+        error: draft.errors.password,
+        onInput: (v) => {
+          draft.password = v;
+        },
+      }),
+      field({
+        id: 'ob-confirm',
+        label: 'Password again',
+        type: 'password',
+        name: 'new-password-again',
+        autocomplete: 'new-password',
+        maxlength: '128',
+        spellcheck: 'false',
+        autocapitalize: 'off',
+        value: draft.confirm,
+        error: draft.errors.confirm,
+        onInput: (v) => {
+          draft.confirm = v;
+        },
+      }),
+      // lets password managers file the password under "monee"
+      h('input', { type: 'text', name: 'username', autocomplete: 'username', value: 'monee', hidden: true, readonly: true }),
+      h(
+        'p',
+        { class: 'note-box' },
+        `At least ${MIN_PASSWORD} characters; a few words together works well. There’s no reset email: if you forget it, run `,
+        h('code', null, 'monee --reset-password'),
+        '. You can turn it on or off later in Settings.',
+      ),
+      footer(
+        button({ label: 'Back', kind: 'text', onClick: () => go(3) }),
+        button({
+          label: 'Skip for now',
+          onClick: () => {
+            draft.password = '';
+            draft.confirm = '';
+            finish();
+          },
+        }),
+        button({ label: 'Set password', kind: 'primary', type: 'submit' }),
+      ),
     ),
   ];
 }
 
 // Sends everything at once, so quitting halfway leaves nothing saved.
-async function finish(withAllowance) {
+async function finish({ password } = {}) {
+  const withAllowance = draft.withAllowance;
   if (draft.saving) return;
   const cur = currencyOf(draft.currency);
   const text = (v) => (v.trim() ? (toAmountText(v, draft.numberFormat, cur.digits) ?? v) : '');
@@ -219,13 +312,18 @@ async function finish(withAllowance) {
       numberFormat: draft.numberFormat,
       allowance: withAllowance ? text(draft.allowance) || null : null,
       allowanceStartDay: draft.startDay,
+      ...(password ? { password } : {}),
     });
+    draft.password = '';
+    draft.confirm = '';
     location.hash = '#home';
     store.setUi({ tab: 'home', expanded: false });
     store.setData(state);
   } catch (err) {
     draft.errors = err.fields ?? {};
     if (draft.errors.opening) draft.step = 2;
+    else if (draft.errors.allowance || draft.errors.allowanceStartDay) draft.step = 3;
+    else if (draft.errors.password) draft.step = 4;
     draft.errors.form = Object.keys(draft.errors).length ? null : err.message;
     redraw();
   } finally {
@@ -254,7 +352,8 @@ function footer(left, ...right) {
 }
 
 export function renderOnboarding(root) {
-  const steps = [stepCurrency, stepOpening, stepAllowance];
+  const steps = [stepCurrency, stepOpening, stepAllowance, stepPassword];
+  const total = stepCount();
   mount(
     root,
     h(
@@ -267,8 +366,12 @@ export function renderOnboarding(root) {
         h(
           'div',
           { class: 'progress' },
-          h('span', { class: 'bars', 'aria-hidden': 'true' }, [1, 2, 3].map((n) => h('i', { class: n <= draft.step ? 'on' : null }))),
-          h('span', { class: 't-small muted' }, `Step ${draft.step} of 3`),
+          h(
+            'span',
+            { class: 'bars', 'aria-hidden': 'true' },
+            Array.from({ length: total }, (_, i) => h('i', { class: i + 1 <= draft.step ? 'on' : null })),
+          ),
+          h('span', { class: 't-small muted' }, `Step ${draft.step} of ${total}`),
         ),
       ),
       h('main', { class: 'onboard-card' }, steps[draft.step - 1]()),

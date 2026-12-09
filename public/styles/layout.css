@@ -1062,6 +1062,7 @@ button.setting-row:hover {
 }
 
 .lock-card code,
+.onboard-card code,
 .sheet code {
   font: 400 12px / 1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   padding: 1px 5px;

@@ -170,7 +170,7 @@ Your ledger is one **unencrypted** SQLite file, `ledger.db`:
 
 ### App password (optional)
 
-In **Settings → Security** you can set an app password. monee then shows a lock screen whenever it opens, after it has sat idle for the time you choose (1, 5, 15 or 60 minutes), and when you press **Lock now**. There's no account: the password lives only on this computer.
+You can set an app password on the last step of first launch, or any time in **Settings → Security**. monee then shows a lock screen whenever it opens, after it has sat idle for the time you choose (1, 5, 15 or 60 minutes), and when you press **Lock now**. There's no account: the password lives only on this computer.
 
 - Only a salted **scrypt** hash is stored, never the password itself, and it's never put in backups. Restoring a backup keeps your current password.
 - Use at least 8 characters. Long passphrases, spaces and any characters are welcome; very common passwords are refused.
