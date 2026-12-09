@@ -134,6 +134,7 @@ Your choice is saved in your ledger, so it's the same every time you open monee.
 | `monee --no-browser` | Starts without opening the browser. |
 | `MONEE_PORT=4517 monee` | Uses a fixed port instead of a random one, so you can bookmark it. |
 | `MONEE_DATA_DIR=/some/folder monee` | Keeps your ledger in a folder you choose. |
+| `monee --reset-password` | Turns off the app password if you've forgotten it, then exits. Your ledger isn't touched. |
 
 ### Update or remove
 
@@ -146,7 +147,7 @@ Your ledger updates itself the first time a new version opens it. After that, ol
 
 ## Your data, your responsibility
 
-monee has **no built-in security of its own**. That's the trade-off for being fully local: there's no company holding your data, but there's also no account, password, encryption or backup service protecting it. **Keeping it safe is up to you.**
+monee has **very little security of its own**. That's the trade-off for being fully local: there's no company holding your data, but there's also no account, encryption or backup service protecting it. **Keeping it safe is up to you.**
 
 Your ledger is one **unencrypted** SQLite file, `ledger.db`:
 
@@ -156,7 +157,7 @@ Your ledger is one **unencrypted** SQLite file, `ledger.db`:
 | Windows | `%LOCALAPPDATA%\Monee\ledger.db` |
 | Linux | `$XDG_DATA_HOME/Monee/ledger.db` (usually `~/.local/share/Monee/ledger.db`) |
 
-- **Anyone who can use your computer, or read that file, can see your finances.** There's no app password or lock screen.
+- **Anyone who can use your computer, or read that file, can see your finances.** The optional app password (below) only locks the app's screen; it doesn't encrypt the file.
 - **There's no automatic backup.** If your disk fails or the file is deleted, the data is gone unless you've saved a backup.
 - **monee stays off the network.** The server only listens on `127.0.0.1`, refuses requests addressed to any other host name, and only accepts changes from its own page. Don't put it behind a proxy or forward its port.
 
@@ -166,6 +167,16 @@ Your ledger is one **unencrypted** SQLite file, `ledger.db`:
 2. **Download a backup regularly** from Settings and keep a copy somewhere safe, such as an encrypted drive.
 3. **Treat backups and CSV exports like bank statements.** They contain everything, in plain text.
 4. **Keep Node.js up to date** so the runtime monee depends on gets security fixes.
+
+### App password (optional)
+
+In **Settings → Security** you can set an app password. monee then shows a lock screen whenever it opens, after it has sat idle for the time you choose (1, 5, 15 or 60 minutes), and when you press **Lock now**. There's no account: the password lives only on this computer.
+
+- Only a salted **scrypt** hash is stored, never the password itself, and it's never put in backups. Restoring a backup keeps your current password.
+- Use at least 8 characters. Long passphrases, spaces and any characters are welcome; very common passwords are refused.
+- After 5 wrong tries, each further try has to wait longer, up to 15 minutes.
+- Changing or turning off the password needs the current one, and signs out every other browser.
+- **Forgot it?** Stop monee and run `monee --reset-password`. Anyone who can run that already has your ledger file, which is why the password is a screen lock, not encryption.
 
 monee is provided as is, with no warranty (see [License](#license)).
 
@@ -186,8 +197,8 @@ npm test    # run the tests
 monee/
 ├── cli.js        # the monee command: picks the data folder, starts the server, opens the browser
 ├── ledger.js     # opens the ledger and wires its parts together
-├── ledger/       # entries, recurring, categories, settings, rates, summary, history, backup, migrations
-├── server/       # JSON API under /api, static files, host and origin checks
+├── ledger/       # entries, recurring, categories, settings, rates, summary, history, backup, app password, migrations
+├── server/       # JSON API under /api, static files, host and origin checks, lock sessions
 ├── public/       # the app: views, UI helpers and styles
 └── test/         # node --test suites for the ledger, the API and the client
 ```
