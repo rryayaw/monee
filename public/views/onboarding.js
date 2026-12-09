@@ -4,6 +4,7 @@ import { amountField } from '../ui/amount.js';
 import { wordmark } from '../ui/binder.js';
 import { store } from '../store.js';
 import { api } from '../api.js';
+import { noteConfirmed } from './confirm-password.js';
 import { money, toAmountText } from '../format.js';
 
 const EURO = 'AT BE CY DE EE ES FI FR GR HR IE IT LT LU LV MT NL PT SI SK'.split(' ');
@@ -314,6 +315,7 @@ async function finish({ password } = {}) {
       allowanceStartDay: draft.startDay,
       ...(password ? { password } : {}),
     });
+    if (password) noteConfirmed();
     draft.password = '';
     draft.confirm = '';
     location.hash = '#home';

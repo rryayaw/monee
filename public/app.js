@@ -13,6 +13,7 @@ import { renderHistory, resetHistory } from './views/history.js';
 import { renderSettings } from './views/settings.js';
 import { renderOnboarding } from './views/onboarding.js';
 import { renderLockScreen } from './views/lock-screen.js';
+import { forgetConfirmed } from './views/confirm-password.js';
 import './views/settings-sheets.js';
 import './views/currency-sheet.js';
 import './views/data-settings.js';
@@ -98,6 +99,7 @@ let listening = false;
 
 function showLock(retryAfter = 0) {
   locked = true;
+  forgetConfirmed();
   for (const d of document.querySelectorAll('dialog')) d.close();
   store.data = null;
   resetHistory();

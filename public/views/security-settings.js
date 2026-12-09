@@ -5,6 +5,7 @@ import { toast } from '../ui/toast.js';
 import { store } from '../store.js';
 import { api } from '../api.js';
 import { lockNow } from '../lock-now.js';
+import { noteConfirmed } from './confirm-password.js';
 import { ROWS, row } from './settings.js';
 
 const add = (order, render) => {
@@ -47,6 +48,7 @@ function openPasswordSheet() {
     draft.busy = true;
     try {
       const status = await api.setPassword({ current: enabled ? draft.current : undefined, password: draft.password });
+      noteConfirmed();
       finish(status, enabled ? 'Password changed. Other browsers were signed out.' : 'App password is on');
     } catch (err) {
       fail(err);
