@@ -80,7 +80,7 @@ route('POST', '/password/remove', async ({ ledger, guard, phone, req, res, body 
   if (!ledger.lock.status().enabled) failFields({ current: 'There’s no password to turn off.' });
   // Phone access always needs a password.
   if (phone?.config()) {
-    throw new HttpError(409, 'Turn off phone access first (Settings → On your phone). It needs the password.');
+    throw new HttpError(409, 'Turn off phone access first (Settings → Security → Phone access). It needs the password.');
   }
   await requirePassword(guard, res, body.current, 'current');
   ledger.lock.remove();

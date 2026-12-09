@@ -1,6 +1,6 @@
 import { route, HttpError } from '../api.js';
 
-// Settings → On your phone. See cli/phone.js for what turning it on does.
+// Settings → Security → Phone access. See cli/phone.js for what turning it on does.
 // Changing it only works from this computer, and turning it on needs the
 // app password set and entered again.
 

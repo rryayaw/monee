@@ -6,7 +6,7 @@ import { checkNewPassword } from '../ledger/lock.js';
 import { qrMatrix, qrTerminal } from './qr.js';
 
 // Using monee on your phone over Tailscale. Shared by `monee phone` and
-// Settings → On your phone.
+// Settings → Security → Phone access.
 //
 // Turning it on:
 // 1. Finds Tailscale on this computer and reads its private name
@@ -394,6 +394,6 @@ export async function runPhone(args, { ledger, phone, ask = askHidden, print = (
   say('  iPhone: Share → Add to Home Screen    Android: ⋮ → Install app');
   if (status.background) say('\nYour computer has to be awake for your phone to reach it.');
   else say(`\nKeep monee running here (just run "monee"; it now uses port ${PHONE_PORT}).`);
-  say('To turn this off: monee phone off, or Settings → On your phone.');
+  say('To turn this off: monee phone off, or Settings → Security → Phone access.');
   return 0;
 }
