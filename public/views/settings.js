@@ -75,10 +75,11 @@ ROWS.money.push(
   ),
 );
 
+// Hidden on phones, like the full-page button.
 ROWS.display.push(
   Object.assign(
     () =>
-      row({
+      wideOnly(row({
         label: 'Open in full page',
         control: toggle({
           id: 'set-expanded',
@@ -86,10 +87,15 @@ ROWS.display.push(
           checked: store.data.settings.startExpanded,
           onChange: (on) => saveSetting({ startExpanded: on }, on ? 'Monee will open in full page' : 'Monee will open compact'),
         }),
-      }),
+      })),
     { order: 20 },
   ),
 );
+
+const wideOnly = (el) => {
+  el.classList.add('wide-only');
+  return el;
+};
 
 const GROUPS = [
   ['money', 'Money', 'The basics every number depends on.'],

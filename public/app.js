@@ -32,13 +32,14 @@ function placeholder(tab) {
   return h('h1', { class: 't-page-title' }, label);
 }
 
-// Switches between the one-column card and the full-page layout.
+// Switches between the one-column card and the full-page layout. Hidden on
+// phones, where both layouts are the same width.
 function layoutToggle(expanded) {
   // One fixed name with aria-pressed, so screen readers announce "Full page, toggle button, pressed".
   return h(
     'button',
     {
-      class: 'icon-btn',
+      class: 'icon-btn wide-only',
       type: 'button',
       title: expanded ? 'Back to compact' : 'Full page',
       'aria-label': 'Full page',
