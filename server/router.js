@@ -6,8 +6,9 @@ import { makeGuard } from './lock.js';
 // Builds the request handler. `getHost` returns "127.0.0.1:<port>" once the
 // server is listening; requests for any other Host are refused, which blocks
 // DNS-rebinding attacks from web pages.
-export function createHandler({ ledger, getHost }) {
-  const guard = makeGuard(ledger);
+// `now` is for tests that need the session clock to move.
+export function createHandler({ ledger, getHost, now }) {
+  const guard = makeGuard(ledger, now ? { now } : undefined);
   return async function handle(req, res) {
     const host = getHost();
     res.setHeader('Cache-Control', 'no-store');

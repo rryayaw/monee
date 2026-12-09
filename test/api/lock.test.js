@@ -5,6 +5,7 @@ import { startApi } from './helpers.js';
 const PASSWORD = 'a quiet ledger phrase';
 const cookieOf = (res) => res.headers.get('set-cookie')?.split(';')[0] ?? '';
 const as = (api, cookie) => ({
+  cookie,
   get: (path) => api.request('GET', path, undefined, { Cookie: cookie }),
   post: (path, body = {}) => api.request('POST', path, body, { Cookie: cookie }),
   put: (path, body = {}) => api.request('PUT', path, body, { Cookie: cookie }),
@@ -267,6 +268,57 @@ test('setup after delete-all cannot replace an existing password', async () => {
     assert.ok(res.json.error.fields.password);
     assert.equal((await api.post('/api/unlock', { password: PASSWORD })).status, 200, 'old password still works');
     assert.equal((await me.post('/api/setup', { currency: 'USD', opening: '1' })).status, 200);
+  } finally {
+    await api.close();
+  }
+});
+
+test('downloads, restore and delete-all need the password from the last 5 minutes', async () => {
+  let clock = Date.now();
+  const api = await startApi({ now: () => clock });
+  try {
+    await api.post('/api/setup', { currency: 'USD', opening: '100' });
+    const backupJson = (await api.get('/api/backup')).text;
+    const me = as(api, cookieOf(await api.put('/api/password', { password: PASSWORD })));
+
+    // setting or entering the password counts as confirming it
+    assert.equal((await me.get('/api/backup')).status, 200);
+
+    clock += 5 * 60 * 1000 + 1;
+    assert.equal((await me.get('/api/state')).status, 200, 'still unlocked');
+    for (const [method, path, body] of [
+      ['GET', '/api/backup'],
+      ['GET', '/api/export.csv'],
+      ['POST', '/api/restore', { json: backupJson }],
+      ['POST', '/api/delete-all', { confirm: 'DELETE' }],
+    ]) {
+      const res = await api.request(method, path, body, { Cookie: me.cookie });
+      assert.equal(res.status, 403, path);
+      assert.equal(res.json.error.reauth, true, path);
+    }
+
+    const wrong = await me.post('/api/lock/confirm', { password: 'not the password' });
+    assert.equal(wrong.status, 422);
+    assert.ok(wrong.json.error.fields.password);
+    assert.equal((await me.get('/api/backup')).status, 403, 'a wrong password confirms nothing');
+    assert.equal((await api.post('/api/lock/confirm', { password: PASSWORD })).status, 401, 'needs a session');
+
+    assert.equal((await me.post('/api/lock/confirm', { password: PASSWORD })).status, 200);
+    assert.equal((await me.get('/api/backup')).status, 200);
+    assert.equal((await me.get('/api/export.csv')).status, 200);
+    assert.equal((await me.post('/api/restore', { json: backupJson })).status, 200);
+    assert.equal((await me.post('/api/delete-all', { confirm: 'DELETE' })).status, 200);
+  } finally {
+    await api.close();
+  }
+});
+
+test('without a password, whole-ledger actions need no confirming', async () => {
+  const api = await startApi();
+  try {
+    await api.post('/api/setup', { currency: 'USD', opening: '100' });
+    assert.equal((await api.get('/api/backup')).status, 200);
+    assert.equal((await api.post('/api/lock/confirm', {})).json.confirmed, true);
   } finally {
     await api.close();
   }

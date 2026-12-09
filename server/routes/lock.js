@@ -50,6 +50,15 @@ route(
   { open: true },
 );
 
+// Confirms the password again before a whole-ledger download, restore or
+// delete-all. Counts towards the wrong-password limit like unlocking.
+route('POST', '/lock/confirm', async ({ ledger, guard, req, res, body }) => {
+  if (!ledger.lock.status().enabled) return { confirmed: true };
+  await requirePassword(guard, res, body.password, 'password');
+  guard.markConfirmed(req);
+  return { confirmed: true };
+});
+
 // Keeps an unlocked session alive while someone is using the app.
 route('GET', '/lock/ping', () => ({ ok: true }));
 

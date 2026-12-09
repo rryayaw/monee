@@ -15,11 +15,13 @@ export class HttpError extends Error {
 // Routes are [method, path pattern, handler]. Named groups in the pattern
 // become `params`. Handlers return the JSON body to send (status 200), or
 // throw InputError (422) / HttpError. When an app password is set, every route
-// needs an unlocked session unless it's registered with `open: true`.
+// needs an unlocked session unless it's registered with `open: true`, and
+// routes registered with `recentPassword: true` (whole-ledger downloads,
+// restore, delete-all) need the password entered in the last few minutes.
 const routes = [];
 
-export function route(method, pattern, handler, { maxBytes = MAX_JSON_BYTES, open = false } = {}) {
-  routes.push({ method, pattern: new RegExp(`^${pattern}$`), handler, maxBytes, open });
+export function route(method, pattern, handler, { maxBytes = MAX_JSON_BYTES, open = false, recentPassword = false } = {}) {
+  routes.push({ method, pattern: new RegExp(`^${pattern}$`), handler, maxBytes, open, recentPassword });
 }
 
 function sendJson(res, status, data) {
@@ -65,6 +67,9 @@ export async function handleApi(req, res, { ledger, guard, host, pathname, searc
       if (r.method !== req.method) continue;
       if (!r.open && !guard.unlocked(req, { touch: true })) {
         throw new HttpError(401, 'Monee is locked. Enter your password.', { locked: true });
+      }
+      if (r.recentPassword && !guard.confirmed(req)) {
+        throw new HttpError(403, 'Enter your password to continue.', { reauth: true });
       }
       const body = writes ? await readJson(req, r.maxBytes) : {};
       const data = await r.handler({ ledger, guard, params: match.groups ?? {}, query: searchParams, body, req, res });
