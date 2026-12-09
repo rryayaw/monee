@@ -18,7 +18,7 @@ const base =
 const dir = process.env.MONEE_DATA_DIR || join(base, 'Monee');
 const ledger = openLedger(dir);
 
-// Phone access over Tailscale: `monee phone`, or Settings → On your phone.
+// Phone access over Tailscale: `monee phone`, or Settings → Security → Phone access.
 let phone;
 let envOrigins;
 try {
