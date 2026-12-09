@@ -58,6 +58,7 @@ export const ROWS = {
   home: [],
   categories: [],
   security: [],
+  phone: [],
   data: [],
   danger: [],
 };
@@ -110,6 +111,7 @@ export function renderSettings() {
       group('Home', 'What you see first when Monee opens.', homeRows, 'set-home'),
       group('Categories', 'Sort purchases and income your way. Defaults are included.', categoryRows, 'set-categories'),
       ROWS.security.length > 0 && group('Security', 'An optional password for this app. No account needed.', rowsOf('security'), 'set-security'),
+      ROWS.phone.length > 0 && group('On your phone', 'Open monee on your phone. Your ledger stays here.', rowsOf('phone'), 'set-phone'),
       ROWS.data.length > 0 && group('Data and backup', 'Everything stays on this device. No account, no sync.', rowsOf('data'), 'set-data'),
       ROWS.danger.length > 0 && group('Danger zone', 'These can’t be undone.', rowsOf('danger'), 'set-danger'),
     ),

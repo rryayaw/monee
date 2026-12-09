@@ -34,7 +34,9 @@ async function request(method, path, body) {
   if (!res.ok) {
     if (res.status === 401 && data?.error?.locked) onLocked();
     const e = data?.error;
-    throw new ApiError(res.status, e?.message ?? 'Something went wrong.', e?.fields ?? {}, e?.retryAfter ?? 0, Boolean(e?.reauth));
+    const err = new ApiError(res.status, e?.message ?? 'Something went wrong.', e?.fields ?? {}, e?.retryAfter ?? 0, Boolean(e?.reauth));
+    err.detail = e ?? {};
+    throw err;
   }
   return data;
 }
@@ -89,4 +91,8 @@ export const api = {
   setPassword: (body) => request('PUT', '/password', body),
   removePassword: (current) => request('POST', '/password/remove', { current }),
   setLockAfter: (idleMinutes) => request('PATCH', '/lock', { idleMinutes }),
+
+  phoneStatus: () => request('GET', '/phone'),
+  phoneOn: () => request('POST', '/phone'),
+  phoneOff: () => request('POST', '/phone/off'),
 };

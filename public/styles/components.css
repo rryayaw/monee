@@ -751,3 +751,40 @@
     inset: -6px;
   }
 }
+
+/* Settings → On your phone */
+.phone-ready {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+}
+.qr-code {
+  flex: none;
+  width: 168px;
+  height: 168px;
+  border-radius: var(--radius-small);
+  border: 1px solid var(--hairline);
+}
+.phone-ready > .stack {
+  min-width: 0;
+}
+.sheet .phone-url {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.phone-steps {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 6px;
+}
+@media (max-width: 480px) {
+  .phone-ready {
+    flex-direction: column;
+    text-align: center;
+  }
+  .qr-code {
+    width: 200px;
+    height: 200px;
+  }
+}
