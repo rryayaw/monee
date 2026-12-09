@@ -222,3 +222,52 @@ test('a slow wait grows after each wrong try past five, up to 15 minutes', async
   assert.equal(await guard.check('right one'), 'ok');
   assert.equal(guard.retryAfter(), 0);
 });
+
+test('first-launch setup can turn on the password and keep this browser unlocked', async () => {
+  const api = await startApi();
+  try {
+    assert.equal((await api.get('/api/state')).json.lock.enabled, false, 'shown before setup');
+    const res = await api.post('/api/setup', { currency: 'USD', opening: '100', password: PASSWORD });
+    assert.equal(res.status, 200);
+    assert.equal(res.json.lock.enabled, true);
+    const cookie = cookieOf(res);
+    assert.match(cookie, /^monee_session=/);
+    assert.equal((await as(api, cookie).get('/api/state')).status, 200);
+    assert.equal((await api.get('/api/state')).status, 401, 'other browsers locked');
+    assert.equal((await api.post('/api/unlock', { password: PASSWORD })).status, 200);
+  } finally {
+    await api.close();
+  }
+});
+
+test('a weak setup password is refused and nothing is set up', async () => {
+  const api = await startApi();
+  try {
+    for (const password of ['short', 'password123', 42]) {
+      const res = await api.post('/api/setup', { currency: 'USD', opening: '100', password });
+      assert.equal(res.status, 422, String(password));
+      assert.ok(res.json.error.fields.password);
+    }
+    const state = (await api.get('/api/state')).json;
+    assert.equal(state.ready, false);
+    assert.equal(state.lock.enabled, false);
+    assert.equal((await api.post('/api/setup', { currency: 'USD', opening: '100' })).status, 200, 'skipping works');
+  } finally {
+    await api.close();
+  }
+});
+
+test('setup after delete-all cannot replace an existing password', async () => {
+  const { api, cookie } = await withPassword();
+  try {
+    const me = as(api, cookie);
+    assert.equal((await me.post('/api/delete-all', { confirm: 'DELETE' })).status, 200);
+    const res = await me.post('/api/setup', { currency: 'USD', opening: '1', password: 'a sneaky new phrase' });
+    assert.equal(res.status, 422);
+    assert.ok(res.json.error.fields.password);
+    assert.equal((await api.post('/api/unlock', { password: PASSWORD })).status, 200, 'old password still works');
+    assert.equal((await me.post('/api/setup', { currency: 'USD', opening: '1' })).status, 200);
+  } finally {
+    await api.close();
+  }
+});
