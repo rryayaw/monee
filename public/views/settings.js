@@ -32,11 +32,11 @@ function row({ label, description, value, open, control, key }) {
   return h('li', null, h('div', { class: 'setting-row' }, text, control));
 }
 
-function group(title, rows, id) {
+function group(title, description, rows, id) {
   return h(
     'section',
     { class: 'setting-group', 'aria-labelledby': id },
-    h('h2', { class: 'group-title', id }, title),
+    h('div', { class: 'group-head' }, h('h2', { class: 't-section', id }, title), h('p', { class: 't-small muted' }, description)),
     h('ul', { class: 'group-rows' }, rows),
   );
 }
@@ -92,23 +92,28 @@ ROWS.display.push(
 );
 
 const GROUPS = [
-  ['money', 'Money'],
-  ['display', 'Display'],
-  ['security', 'Security'],
-  ['data', 'Data'],
+  ['money', 'Money', 'The basics every number depends on.'],
+  ['display', 'Display', 'What you see when monee opens.'],
+  ['security', 'Security', 'An optional password, and opening monee on your phone.'],
+  ['data', 'Data', 'Everything stays on this device. Keep a backup somewhere safe.'],
 ];
 
 export function renderSettings() {
   return h(
     'div',
     { class: 'view view-settings' },
-    h('div', { class: 'page-head' }, h('h1', { class: 't-page-title' }, 'Settings')),
+    h(
+      'div',
+      { class: 'page-head' },
+      h('h1', { class: 't-page-title' }, 'Settings'),
+      h('p', { class: 't-small muted' }, 'Changes save automatically on this device.'),
+    ),
     h(
       'div',
       { class: 'settings-groups' },
-      GROUPS.map(([name, title]) => {
+      GROUPS.map(([name, title, description]) => {
         const rows = rowsOf(name);
-        return rows.length > 0 && group(title, rows, `set-${name}`);
+        return rows.length > 0 && group(title, description, rows, `set-${name}`);
       }),
     ),
     h('p', { class: 'settings-foot t-caption muted' }, wordmark(), ' 2.1 · local ledger'),

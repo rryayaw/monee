@@ -886,12 +886,13 @@
 .setting-group {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 14px;
 }
 
-.group-title {
-  font: var(--heading);
-  color: var(--muted);
+.group-head {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
 }
 
 .group-rows {
