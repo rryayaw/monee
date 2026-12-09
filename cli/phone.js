@@ -1,23 +1,22 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync, rmSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseAllowedOrigins } from '../server/origins.js';
 import { checkNewPassword } from '../ledger/lock.js';
-import { qrTerminal } from './qr.js';
+import { qrMatrix, qrTerminal } from './qr.js';
 
-// `monee phone`: one command to open monee on your phone over Tailscale.
+// Using monee on your phone over Tailscale. Shared by `monee phone` and
+// Settings → On your phone.
 //
+// Turning it on:
 // 1. Finds Tailscale on this computer and reads its private name
-//    (my-mac.tail1234.ts.net).
-// 2. Makes sure an app password is set (asks for one if not).
-// 3. Saves phone.json in the data folder, so monee always uses the same port
+//    (my-mac.tail1234.ts.net). An app password must already be set.
+// 2. Saves phone.json in the data folder, so monee always uses the same port
 //    and accepts that name.
-// 4. On macOS, starts monee in the background now and whenever you log in.
-// 5. Runs `tailscale serve`, which gives the name HTTPS and forwards it to
-//    monee on 127.0.0.1. It's only reachable by your own Tailscale devices.
-// 6. Prints a QR code to scan with the phone's camera.
-//
-// `monee phone off` undoes all of it.
+// 3. On macOS, starts monee in the background now and whenever you log in.
+// 4. Runs `tailscale serve`, which gives the name HTTPS and forwards it to
+//    monee on 127.0.0.1. Only your own Tailscale devices can reach it.
+// Turning it off undoes all of it.
 
 export const PHONE_PORT = 4517;
 export const LAUNCH_LABEL = 'io.github.rryayaw.monee';
@@ -55,7 +54,7 @@ export function readPhoneConfig(dir) {
     throw broken();
   }
   if (origins.length !== 1 || !origins[0].origin.startsWith('https:')) throw broken();
-  return { origin: origins[0].origin, port };
+  return { origin: origins[0].origin, host: origins[0].host, port };
 }
 
 export function launchAgentPlist({ node, cli, dataDir, logFile }) {
@@ -69,9 +68,12 @@ export function launchAgentPlist({ node, cli, dataDir, logFile }) {
   <key>ProgramArguments</key>
   <array>${str(node)}${str(cli)}${str('--no-browser')}</array>
   <key>EnvironmentVariables</key>
-  <dict><key>MONEE_DATA_DIR</key>${str(dataDir)}</dict>
+  <dict>
+    <key>MONEE_DATA_DIR</key>${str(dataDir)}
+    <key>MONEE_BACKGROUND</key>${str('1')}
+  </dict>
   <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><true/>
+  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
   <key>StandardOutPath</key>${str(logFile)}
   <key>StandardErrorPath</key>${str(logFile)}
 </dict>
@@ -79,36 +81,191 @@ export function launchAgentPlist({ node, cli, dataDir, logFile }) {
 `;
 }
 
-// Reads `tailscale status --json`. Returns { name } or { problem } in plain words.
+// Reads `tailscale status --json`. Returns { name } or { state, problem } in plain words.
 export function tailscaleName(run, bin) {
   const r = run(bin, ['status', '--json']);
   let status;
   try {
     status = JSON.parse(r.stdout);
   } catch {
-    return { problem: 'Tailscale isn’t running. Open the Tailscale app, sign in, then run "monee phone" again.' };
+    return { state: 'signed-out', problem: 'Tailscale isn’t running. Open the Tailscale app and sign in.' };
   }
   if (status.BackendState !== 'Running') {
-    return { problem: 'Tailscale isn’t connected. Open the Tailscale app, sign in, then run "monee phone" again.' };
+    return { state: 'signed-out', problem: 'Tailscale isn’t connected. Open the Tailscale app and sign in.' };
   }
   const name = String(status.Self?.DNSName ?? '').replace(/\.$/, '').toLowerCase();
   if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(name)) {
     return {
-      problem:
-        'Tailscale didn’t give this computer a name. Turn on MagicDNS in the Tailscale admin console (DNS page), then run "monee phone" again.',
+      state: 'no-name',
+      problem: 'Tailscale didn’t give this computer a name. Turn on MagicDNS on the DNS page of the Tailscale admin console.',
     };
   }
-  return { name };
+  return { state: 'ready', name };
 }
 
-function defaultRun(cmd, args, options = {}) {
-  const r = spawnSync(cmd, args, { encoding: 'utf8', ...options });
-  return { status: r.error ? null : r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '', error: r.error };
+function defaultRun(cmd, args) {
+  const r = spawnSync(cmd, args, { encoding: 'utf8', timeout: 15000 });
+  return { status: r.error ? null : r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '' };
 }
 
-function findTailscale(run, env) {
-  if (env.MONEE_TAILSCALE) return env.MONEE_TAILSCALE;
-  return TAILSCALE_PATHS.find((bin) => run(bin, ['version']).status === 0) ?? null;
+// `tailscale serve --bg`. The first time on a network, Tailscale prints a
+// link to turn on HTTPS and waits; that link is passed back instead of waiting.
+function defaultServe(bin, args) {
+  return new Promise((resolve) => {
+    let out = '';
+    let child;
+    try {
+      child = spawn(bin, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    } catch {
+      return resolve({ status: null, out });
+    }
+    const timer = setTimeout(() => {
+      child.kill();
+      resolve({ status: null, out });
+    }, 20000);
+    const onData = (chunk) => {
+      out += chunk;
+      const link = out.match(/https:\/\/login\.tailscale\.com\/[^\s"'<>]+/);
+      if (link) {
+        clearTimeout(timer);
+        child.kill();
+        resolve({ status: null, out, approve: link[0] });
+      }
+    };
+    child.stdout.on('data', onData);
+    child.stderr.on('data', onData);
+    child.on('error', () => resolve({ status: null, out }));
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      resolve({ status: code, out });
+    });
+  });
+}
+
+async function waitForMonee(port, ms = 10000) {
+  const until = Date.now() + ms;
+  while (Date.now() < until) {
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/api/lock`);
+      if (res.ok && 'enabled' in (await res.json())) return true;
+    } catch {
+      // not up yet
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  return false;
+}
+
+// Everything that touches the system comes in through the options, so tests can stand in for it.
+export function makePhone({
+  dir,
+  env = process.env,
+  platform = process.platform,
+  home,
+  node = process.execPath,
+  cli,
+  uid = process.getuid?.(),
+  run = defaultRun,
+  serve = defaultServe,
+  waitForServer = waitForMonee,
+}) {
+  const mac = platform === 'darwin';
+  // This process is the background copy that launchd started.
+  const background = env.MONEE_BACKGROUND === '1';
+  const plistPath = join(home, 'Library', 'LaunchAgents', `${LAUNCH_LABEL}.plist`);
+  const logFile = join(home, 'Library', 'Logs', 'monee.log');
+  const domain = `gui/${uid}`;
+  // A damaged phone.json keeps phone access off; `monee phone off` clears it.
+  let saved = null;
+  let damaged = null;
+  try {
+    saved = readPhoneConfig(dir);
+  } catch (err) {
+    damaged = err;
+  }
+
+  const findTailscale = () => {
+    if (env.MONEE_TAILSCALE) return env.MONEE_TAILSCALE;
+    return TAILSCALE_PATHS.find((bin) => run(bin, ['version']).status === 0) ?? null;
+  };
+  // An npx copy lives in a cache that can be cleared, so it can't start at login.
+  const temporaryCopy = mac && /[\\/]_npx[\\/]/.test(cli ?? '');
+
+  return {
+    damaged,
+    config: () => saved,
+    origins: () => (saved ? [{ origin: saved.origin, host: saved.host }] : []),
+
+    // What Settings shows. `tailscale` is 'missing', 'signed-out', 'no-name' or 'ready'.
+    status() {
+      const bin = findTailscale();
+      const ts = bin ? tailscaleName(run, bin) : { state: 'missing' };
+      return {
+        on: Boolean(saved),
+        url: saved?.origin ?? null,
+        qr: saved ? qrMatrix(saved.origin).map((row) => row.map(Number).join('')) : null,
+        tailscale: ts.state,
+        name: ts.name ?? null,
+        problem: ts.problem ?? null,
+        installProblem: temporaryCopy
+          ? 'monee is running from npx, so it can’t start in the background. Install it with: npm install -g @rryayaw/monee'
+          : null,
+        background: mac,
+      };
+    },
+
+    // Returns { url, local } when done, { approve } when Tailscale needs HTTPS
+    // turned on first, or { problem } in plain words. The caller makes sure an
+    // app password is set.
+    async turnOn() {
+      const bin = findTailscale();
+      if (!bin) return { problem: 'Install Tailscale on this computer and your phone, and sign in on both.' };
+      const ts = tailscaleName(run, bin);
+      if (ts.problem) return { problem: ts.problem };
+      if (temporaryCopy) return { problem: this.status().installProblem };
+
+      const origin = `https://${ts.name}`;
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, CONFIG), `${JSON.stringify({ origin, port: PHONE_PORT }, null, 2)}\n`, { mode: 0o600 });
+      saved = readPhoneConfig(dir);
+
+      if (mac) {
+        mkdirSync(join(home, 'Library', 'LaunchAgents'), { recursive: true });
+        mkdirSync(join(home, 'Library', 'Logs'), { recursive: true });
+        writeFileSync(plistPath, launchAgentPlist({ node, cli, dataDir: dir, logFile }));
+        // The background copy already reads the new name; anything else
+        // (re)starts it with the new settings.
+        if (!background) {
+          run('launchctl', ['bootout', `${domain}/${LAUNCH_LABEL}`]);
+          const loaded = run('launchctl', ['bootstrap', domain, plistPath]);
+          if (loaded.status !== 0 || !(await waitForServer(PHONE_PORT))) {
+            return { problem: `Couldn’t start monee in the background. See ${logFile}.` };
+          }
+        }
+      }
+
+      const served = await serve(bin, ['serve', '--bg', `http://127.0.0.1:${PHONE_PORT}`]);
+      if (served.approve) return { approve: served.approve };
+      if (served.status !== 0) {
+        const said = served.out.trim().split('\n').pop();
+        return { problem: `Tailscale couldn’t share monee${said ? `: ${said}` : '.'}` };
+      }
+      return { url: origin, local: `http://127.0.0.1:${PHONE_PORT}` };
+    },
+
+    turnOff() {
+      const bin = findTailscale();
+      if (bin && (saved || damaged)) run(bin, ['serve', '--https=443', 'off']);
+      rmSync(join(dir, CONFIG), { force: true });
+      saved = null;
+      damaged = null;
+      if (mac) {
+        rmSync(plistPath, { force: true });
+        // The background copy can't stop itself mid-request; it won't start again at login.
+        if (!background) run('launchctl', ['bootout', `${domain}/${LAUNCH_LABEL}`]);
+      }
+    },
+  };
 }
 
 // Asks for a line of text without showing it.
@@ -178,50 +335,11 @@ async function ensurePassword(ledger, ask, say) {
   return false;
 }
 
-async function waitForMonee(port, ms = 10000) {
-  const until = Date.now() + ms;
-  while (Date.now() < until) {
-    try {
-      const res = await fetch(`http://127.0.0.1:${port}/api/lock`);
-      if (res.ok && 'enabled' in (await res.json())) return true;
-    } catch {
-      // not up yet
-    }
-    await new Promise((r) => setTimeout(r, 250));
-  }
-  return false;
-}
-
-// Runs `monee phone [off]`. Returns the exit code. Everything that touches
-// the system comes in through `deps`, so tests can stand in for it.
-export async function runPhone(args, deps) {
-  const {
-    dir,
-    ledger,
-    env = process.env,
-    platform = process.platform,
-    home,
-    node = process.execPath,
-    cli,
-    uid = process.getuid?.(),
-    run = defaultRun,
-    ask = askHidden,
-    print = (text) => console.log(text),
-    waitForServer = waitForMonee,
-  } = deps;
+// Runs `monee phone [off]`. Returns the exit code.
+export async function runPhone(args, { ledger, phone, ask = askHidden, print = (text) => console.log(text) }) {
   const say = print;
-  const mac = platform === 'darwin';
-  const plistPath = join(home, 'Library', 'LaunchAgents', `${LAUNCH_LABEL}.plist`);
-  const domain = `gui/${uid}`;
-  const tailscale = findTailscale(run, env);
-
   if (args[0] === 'off') {
-    if (tailscale) run(tailscale, ['serve', '--https=443', 'off']);
-    if (mac) {
-      run('launchctl', ['bootout', `${domain}/${LAUNCH_LABEL}`]);
-      rmSync(plistPath, { force: true });
-    }
-    rmSync(join(dir, CONFIG), { force: true });
+    phone.turnOff();
     say('Phone access is off. monee is back to this computer only.');
     return 0;
   }
@@ -230,7 +348,8 @@ export async function runPhone(args, deps) {
     return 1;
   }
 
-  if (!tailscale) {
+  const status = phone.status();
+  if (status.tailscale === 'missing') {
     say('monee reaches your phone through Tailscale, a free private network between your own devices.\n');
     say('1. Install Tailscale on this computer: https://tailscale.com/download');
     say('2. Install it on your phone from the App Store or Google Play.');
@@ -238,52 +357,37 @@ export async function runPhone(args, deps) {
     say('4. Run "monee phone" again.');
     return 1;
   }
-  const ts = tailscaleName(run, tailscale);
-  if (ts.problem) {
-    say(ts.problem);
+  if (status.problem) {
+    say(`${status.problem} Then run "monee phone" again.`);
     return 1;
   }
-  say(`✓ Tailscale is connected (${ts.name})`);
+  say(`✓ Tailscale is connected (${status.name})`);
+  if (status.installProblem) {
+    say(status.installProblem);
+    return 1;
+  }
 
   if (!(await ensurePassword(ledger, ask, say))) return 1;
 
-  const port = PHONE_PORT;
-  const origin = `https://${ts.name}`;
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, CONFIG), `${JSON.stringify({ origin, port }, null, 2)}\n`, { mode: 0o600 });
-
-  if (mac) {
-    if (/[\\/]_npx[\\/]/.test(cli)) {
-      say('\nmonee needs to be installed to start with your Mac. Run:');
-      say('  npm install -g @rryayaw/monee');
-      say('then "monee phone" again.');
-      return 1;
-    }
-    mkdirSync(join(home, 'Library', 'LaunchAgents'), { recursive: true });
-    const logFile = join(home, 'Library', 'Logs', 'monee.log');
-    writeFileSync(plistPath, launchAgentPlist({ node, cli, dataDir: dir, logFile }));
-    run('launchctl', ['bootout', `${domain}/${LAUNCH_LABEL}`]); // restart with the new settings
-    const loaded = run('launchctl', ['bootstrap', domain, plistPath]);
-    if (loaded.status !== 0 || !(await waitForServer(port))) {
-      say(`Couldn’t start monee in the background. See ${logFile}.`);
-      return 1;
-    }
-    say('✓ monee runs in the background and starts when you log in');
-  }
-
-  // Tailscale may print a link here to turn on HTTPS for your network (first time only).
-  const served = run(tailscale, ['serve', '--bg', `http://127.0.0.1:${port}`], { stdio: 'inherit' });
-  if (served.status !== 0) {
-    say('Tailscale couldn’t share monee. Follow its message above, then run "monee phone" again.');
+  const result = await phone.turnOn();
+  if (result.approve) {
+    say('\nTailscale needs HTTPS turned on for your devices (once). Open this link and allow it:');
+    say(`  ${result.approve}`);
+    say('Then run "monee phone" again.');
     return 1;
   }
-  say(`✓ Shared with your Tailscale devices only, at ${origin}`);
+  if (result.problem) {
+    say(result.problem);
+    return 1;
+  }
+  if (status.background) say('✓ monee runs in the background and starts when you log in');
+  say(`✓ Shared with your Tailscale devices only, at ${result.url}`);
 
-  say(`\nScan this with your phone’s camera:\n\n${qrTerminal(origin)}\n`);
-  say(`Or open ${origin} on your phone. Then add it to your Home Screen:`);
+  say(`\nScan this with your phone’s camera:\n\n${qrTerminal(result.url)}\n`);
+  say(`Or open ${result.url} on your phone. Then add it to your Home Screen:`);
   say('  iPhone: Share → Add to Home Screen    Android: ⋮ → Install app');
-  if (mac) say('\nYour Mac has to be awake for your phone to reach it.');
-  else say(`\nKeep monee running here (just run "monee"; it now uses port ${port}).`);
-  say('To turn this off: monee phone off');
+  if (status.background) say('\nYour computer has to be awake for your phone to reach it.');
+  else say(`\nKeep monee running here (just run "monee"; it now uses port ${PHONE_PORT}).`);
+  say('To turn this off: monee phone off, or Settings → On your phone.');
   return 0;
 }

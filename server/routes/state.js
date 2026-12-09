@@ -23,4 +23,8 @@ export function appState(ledger) {
   };
 }
 
-route('GET', '/state', ({ ledger }) => appState(ledger));
+// `phone` says whether phone access is on (null when this monee can't set it up).
+route('GET', '/state', ({ ledger, phone }) => ({
+  ...appState(ledger),
+  phone: phone ? { on: Boolean(phone.config()) } : null,
+}));

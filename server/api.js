@@ -18,10 +18,16 @@ export class HttpError extends Error {
 // needs an unlocked session unless it's registered with `open: true`, and
 // routes registered with `recentPassword: true` (whole-ledger downloads,
 // restore, delete-all) need the password entered in the last few minutes.
+// Routes with `localOnly: true` only work from this computer, not a phone.
 const routes = [];
 
-export function route(method, pattern, handler, { maxBytes = MAX_JSON_BYTES, open = false, recentPassword = false } = {}) {
-  routes.push({ method, pattern: new RegExp(`^${pattern}$`), handler, maxBytes, open, recentPassword });
+export function route(
+  method,
+  pattern,
+  handler,
+  { maxBytes = MAX_JSON_BYTES, open = false, recentPassword = false, localOnly = false } = {},
+) {
+  routes.push({ method, pattern: new RegExp(`^${pattern}$`), handler, maxBytes, open, recentPassword, localOnly });
 }
 
 function sendJson(res, status, data) {
@@ -44,7 +50,7 @@ async function readJson(req, maxBytes) {
   }
 }
 
-export async function handleApi(req, res, { ledger, guard, origins, pathname, searchParams }) {
+export async function handleApi(req, res, { ledger, guard, phone, origins, pathname, searchParams }) {
   try {
     const writes = req.method !== 'GET' && req.method !== 'HEAD';
     if (writes) {
@@ -68,11 +74,14 @@ export async function handleApi(req, res, { ledger, guard, origins, pathname, se
       if (!r.open && !guard.unlocked(req, { touch: true })) {
         throw new HttpError(401, 'Monee is locked. Enter your password.', { locked: true });
       }
+      if (r.localOnly && !req.local) {
+        throw new HttpError(403, 'Change this on the computer that runs monee.');
+      }
       if (r.recentPassword && !guard.confirmed(req)) {
         throw new HttpError(403, 'Enter your password to continue.', { reauth: true });
       }
       const body = writes ? await readJson(req, r.maxBytes) : {};
-      const data = await r.handler({ ledger, guard, params: match.groups ?? {}, query: searchParams, body, req, res });
+      const data = await r.handler({ ledger, guard, phone, params: match.groups ?? {}, query: searchParams, body, req, res });
       if (!res.headersSent) sendJson(res, 200, data ?? { ok: true });
       return;
     }

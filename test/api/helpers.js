@@ -5,10 +5,10 @@ import { createHandler } from '../../server/router.js';
 
 // Runs the real request handler in-process on a random port.
 // `now` replaces the session clock (see server/lock.js).
-export async function startApi({ now, allowedOrigins } = {}) {
+export async function startApi({ now, allowedOrigins, phone } = {}) {
   const t = tempLedger('monee-api-');
   const server = createServer(
-    createHandler({ ledger: t.ledger, getHost: () => `127.0.0.1:${server.address().port}`, now, allowedOrigins }),
+    createHandler({ ledger: t.ledger, getHost: () => `127.0.0.1:${server.address().port}`, now, allowedOrigins, phone }),
   );
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
