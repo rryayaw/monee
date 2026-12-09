@@ -113,7 +113,7 @@ export function renderSettings() {
       ROWS.data.length > 0 && group('Data and backup', 'Everything stays on this device. No account, no sync.', rowsOf('data'), 'set-data'),
       ROWS.danger.length > 0 && group('Danger zone', 'These can’t be undone.', rowsOf('danger'), 'set-danger'),
     ),
-    h('p', { class: 'settings-foot t-caption muted' }, wordmark(), ' 2.0 · local ledger'),
+    h('p', { class: 'settings-foot t-caption muted' }, wordmark(), ' 2.1 · local ledger'),
   );
 }
 
