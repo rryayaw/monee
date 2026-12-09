@@ -2,11 +2,12 @@
 // an ApiError carrying the server's message and per-field messages.
 
 export class ApiError extends Error {
-  constructor(status, message, fields = {}, retryAfter = 0) {
+  constructor(status, message, fields = {}, retryAfter = 0, reauth = false) {
     super(message);
     this.status = status;
     this.fields = fields;
     this.retryAfter = retryAfter;
+    this.reauth = reauth;
   }
 }
 
@@ -33,7 +34,7 @@ async function request(method, path, body) {
   if (!res.ok) {
     if (res.status === 401 && data?.error?.locked) onLocked();
     const e = data?.error;
-    throw new ApiError(res.status, e?.message ?? 'Something went wrong.', e?.fields ?? {}, e?.retryAfter ?? 0);
+    throw new ApiError(res.status, e?.message ?? 'Something went wrong.', e?.fields ?? {}, e?.retryAfter ?? 0, Boolean(e?.reauth));
   }
   return data;
 }
@@ -84,6 +85,7 @@ export const api = {
   unlock: (password) => request('POST', '/unlock', { password }),
   lock: () => request('POST', '/lock'),
   ping: () => request('GET', '/lock/ping'),
+  confirmPassword: (password) => request('POST', '/lock/confirm', { password }),
   setPassword: (body) => request('PUT', '/password', body),
   removePassword: (current) => request('POST', '/password/remove', { current }),
   setLockAfter: (idleMinutes) => request('PATCH', '/lock', { idleMinutes }),

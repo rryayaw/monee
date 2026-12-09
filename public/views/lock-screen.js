@@ -3,6 +3,7 @@ import { ICONS } from '../ui/icons.js';
 import { button, field } from '../ui/controls.js';
 import { wordmark } from '../ui/binder.js';
 import { api } from '../api.js';
+import { noteConfirmed } from './confirm-password.js';
 
 // Shown instead of the app while an app password is set and this browser
 // isn't unlocked. Nothing from the ledger is on the page until it is.
@@ -40,6 +41,7 @@ export function renderLockScreen(root, { retryAfter = 0, onUnlocked }) {
     redraw();
     try {
       await api.unlock(draft.password);
+      noteConfirmed(); // unlocking counts as entering the password
       resetLockScreen();
       onUnlocked();
       return;

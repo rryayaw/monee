@@ -5,6 +5,7 @@ import { toast } from '../ui/toast.js';
 import { store } from '../store.js';
 import { api } from '../api.js';
 import { ROWS, row } from './settings.js';
+import { withPassword, downloadWithPassword } from './confirm-password.js';
 
 const add = (group, order, render) => {
   render.order = order;
@@ -21,7 +22,10 @@ add('data', 10, () =>
   row({
     label: 'Export CSV',
     description: 'Every entry, for spreadsheets.',
-    control: pill('Export', { href: '/api/export.csv', download: '', 'aria-label': 'Export every entry as CSV' }),
+    control: pill('Export', {
+      'aria-label': 'Export every entry as CSV',
+      onclick: () => downloadWithPassword('/api/export.csv', 'Enter your password to export every entry.'),
+    }),
   }),
 );
 
@@ -29,7 +33,10 @@ add('data', 20, () =>
   row({
     label: 'Download backup',
     description: 'Everything in one .json file, to keep somewhere safe.',
-    control: pill('Download', { href: '/api/backup', download: '', 'aria-label': 'Download a full backup' }),
+    control: pill('Download', {
+      'aria-label': 'Download a full backup',
+      onclick: () => downloadWithPassword('/api/backup', 'Enter your password to download a full backup.'),
+    }),
   }),
 );
 
@@ -48,7 +55,9 @@ async function restoreFrom(file) {
   });
   if (!ok) return;
   try {
-    const res = await api.restore(await file.text());
+    const text = await file.text();
+    const res = await withPassword('Enter your password to replace this ledger.', () => api.restore(text));
+    if (!res) return;
     store.setData({ ...res.state, entriesVersion: (store.data.entriesVersion ?? 0) + 1 });
     toast(`Backup restored · ${res.restored.entries} ${res.restored.entries === 1 ? 'entry' : 'entries'}`);
   } catch (err) {
@@ -107,7 +116,8 @@ function openDeleteAllSheet() {
               return;
             }
             try {
-              const state = await api.deleteAll();
+              const state = await withPassword('Enter your password to delete everything.', () => api.deleteAll());
+              if (!state) return;
               sheet.close();
               location.hash = '#home';
               store.setData(state);

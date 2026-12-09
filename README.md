@@ -176,6 +176,7 @@ You can set an app password on the last step of first launch, or any time in **S
 - Use at least 8 characters. Long passphrases, spaces and any characters are welcome; very common passwords are refused.
 - After 5 wrong tries, each further try has to wait longer, up to 15 minutes.
 - Changing or turning off the password needs the current one, and signs out every other browser.
+- Downloading a backup or CSV, restoring a backup and deleting all data ask for the password again, unless you entered it in the last few minutes.
 - **Forgot it?** Stop monee and run `monee --reset-password`. Anyone who can run that already has your ledger file, which is why the password is a screen lock, not encryption.
 
 monee is provided as is, with no warranty (see [License](#license)).
