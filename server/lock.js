@@ -7,12 +7,15 @@ import { randomBytes, createHash } from 'node:crypto';
 //   restarting Monee locks it again.
 // - A session ends after the chosen idle time, after 12 hours whatever
 //   happens, on "Lock now", and for every browser when the password changes.
+// - Downloading or replacing the whole ledger needs the password again
+//   ("confirmed" within the last 5 minutes; unlocking counts).
 // - Wrong passwords are throttled: after 5 in a row each further try waits
 //   longer (30 s, 1 min, 2 min … up to 15 min). Only one check runs at a time.
 
 export const COOKIE = 'monee_session';
 const MAX_AGE_MS = 12 * 60 * 60 * 1000;
 const MAX_SESSIONS = 20;
+const CONFIRM_MS = 5 * 60 * 1000;
 const FREE_TRIES = 5;
 const FIRST_WAIT_MS = 30 * 1000;
 const MAX_WAIT_MS = 15 * 60 * 1000;
@@ -66,13 +69,28 @@ export function makeGuard(ledger, { now = () => Date.now() } = {}) {
       return Boolean(found);
     },
 
+    // True when this browser entered the password in the last 5 minutes.
+    // Without a password set, always.
+    confirmed(req) {
+      if (!guard.enabled()) return true;
+      const found = find(req);
+      return Boolean(found && now() - found.s.confirmed <= CONFIRM_MS);
+    },
+
+    // Marks this browser's session as just confirmed. Call after check() === 'ok'.
+    markConfirmed(req) {
+      const found = find(req);
+      if (found) found.s.confirmed = now();
+      return Boolean(found);
+    },
+
     // Starts a new session and sets its cookie on `res`. Any session the
     // request already had is ended first, so a token is never reused.
     open(req, res) {
       guard.close(req, res);
       const token = randomBytes(32).toString('base64url');
       const t = now();
-      sessions.set(digest(token), { created: t, seen: t });
+      sessions.set(digest(token), { created: t, seen: t, confirmed: t });
       while (sessions.size > MAX_SESSIONS) sessions.delete(sessions.keys().next().value);
       res.setHeader(
         'Set-Cookie',

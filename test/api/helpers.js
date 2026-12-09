@@ -4,10 +4,11 @@ import { tempLedger } from '../helpers.js';
 import { createHandler } from '../../server/router.js';
 
 // Runs the real request handler in-process on a random port.
-export async function startApi() {
+// `now` replaces the session clock (see server/lock.js).
+export async function startApi({ now } = {}) {
   const t = tempLedger('monee-api-');
   const server = createServer(
-    createHandler({ ledger: t.ledger, getHost: () => `127.0.0.1:${server.address().port}` }),
+    createHandler({ ledger: t.ledger, getHost: () => `127.0.0.1:${server.address().port}`, now }),
   );
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
