@@ -24,23 +24,31 @@ monee is a calm, private money ledger that runs on your own computer. There's no
 </div>
 
 > [!IMPORTANT]
-> monee has **no password, encryption or cloud backup**. Anyone who can use your computer can see your ledger. Read [Your data, your responsibility](#your-data-your-responsibility) before you start.
+> monee has **no encryption or cloud backup**, and its optional app password only locks the screen. Anyone who can read the files on your computer can read your ledger. Read [Your data, your responsibility](#your-data-your-responsibility) before you start.
 
 ---
 
 ## What is monee
 
 <div align="center">
-  <img src="./assets/home.png" alt="monee Home: balance, allowance left, coming up and a spending chart" width="260">
-  <img src="./assets/log.png" alt="monee Log: adding a purchase with a category, date and note" width="260">
-  <img src="./assets/history.png" alt="monee History: a month's totals, spending by category and every entry" width="260">
+  <img src="./assets/home.png" alt="monee Home on a phone: balance, allowance left, coming up and a spending chart" width="260">
+  <img src="./assets/log.png" alt="monee Log on a phone: adding a purchase with a category, date and note" width="260">
+  <img src="./assets/history.png" alt="monee History on a phone: a month's totals, spending by category and every entry" width="260">
+  <br>
+  <img src="./assets/settings.png" alt="monee Settings on a phone: Money, Display, Security and Data" width="260">
+  <img src="./assets/phone.png" alt="Turning on phone access: a QR code to scan with your phone's camera" width="260">
+  <img src="./assets/lock.png" alt="The lock screen asking for the app password" width="260">
 </div>
+
+<p align="center"><sub>Home, Log, History, Settings, phone access and the lock screen, on a phone. All amounts are made up.</sub></p>
 
 monee is for anyone who wants to keep an eye on their money without handing their financial life to an app company: students on an allowance, freelancers with uneven income, or anyone who just likes knowing where it all went.
 
 <a id="features"></a>**What you get:**
 
 - **Private by design** - your ledger is one file on your machine. monee never connects to the internet.
+- **On your phone too** - open it on your phone over [Tailscale](#use-it-on-your-phone), a private network between your own devices, and add it to your Home Screen like an app.
+- **Optional app password** - lock monee with a password, no account needed. It locks again after it sits idle.
 - **Nothing extra to install** - one command, no packages, no build step. If you have Node.js, you're ready.
 - **Fast to use** - log a coffee in a couple of taps, confirm rent when it's paid, done.
 - **Your dashboard, your way** - one big number, a few side by side, or a stack you swipe through.
@@ -62,7 +70,7 @@ monee opens in your browser at a local `http://127.0.0.1:<port>` address. Press 
 **What this gives you:**
 
 - A `monee` command you can run any time.
-- A new, empty ledger, with a short setup for your currency, starting balance and monthly allowance.
+- A new, empty ledger, with a short setup for your currency, starting balance, monthly allowance and an optional app password.
 - The app in your browser, served only to your own computer.
 
 ### Try it without installing
@@ -78,24 +86,24 @@ npx @rryayaw/monee
 1. **`monee` starts a small server** on `127.0.0.1`, your own computer only.
 2. **It opens the app in your browser.** The page talks only to that server.
 3. **Everything you log is saved straight away** to `ledger.db`, a single SQLite file in your data folder.
-4. **When you close the terminal**, the server stops. Your ledger stays where it is until you next run `monee`.
+4. **When you close the terminal**, the server stops. Your ledger stays where it is until you next run `monee`. (With [phone access](#use-it-on-your-phone) on, monee keeps running in the background instead.)
 
 Nothing in that loop leaves your machine. There are no accounts, update checks, analytics or exchange-rate lookups.
 
 ## The four tabs
 
-monee is a binder with four tabs. Each has a compact layout and a full-page layout, switched with the button at the top right.
+monee is a binder with four tabs. On a computer, each has a compact layout and a full-page layout, switched with the button at the top right. Phones always use the compact one.
 
 | Tab | What it's for |
 | :--- | :--- |
 | **Home** | Your numbers up front, quick Purchase and Income buttons, what's coming up, a daily spending chart against your allowance, and your latest entries. |
 | **Log** | Add a purchase or income with a category, date, time and note, or switch to **Recurring** to add rent, pay or a subscription. Confirm recurring items when they're paid, and edit or undo anything you logged today. |
 | **History** | Pick any month, or a custom date range, to see totals, spending or income by category, and every entry grouped by day, with search and filters. |
-| **Settings** | Currency and conversion rates, starting balance, Home numbers, monthly allowance, categories, backups, and Delete all. |
+| **Settings** | Four sections: **Money** (currency and rates, starting balance, monthly allowance, categories), **Display** (Home numbers), **Security** (app password, lock timer, phone access) and **Data** (CSV export, backup, restore, delete all). |
 
 ### Make Home yours
 
-Tap the label above Home's big number (or go to Settings → Home numbers). Tick any of six numbers (balance, allowance left, spent, earned, net this month and net since you started), pick the main one, and choose a layout:
+Tap the label above Home's big number (or go to Settings → Display → Home numbers). Tick any of six numbers (balance, allowance left, spent, earned, net this month and net since you started), pick the main one, and choose a layout:
 
 | Layout | What it looks like |
 | :--- | :--- |
@@ -121,6 +129,7 @@ Your choice is saved in your ledger, so it's the same every time you open monee.
 | Account or sign-up | No | Yes | Depends |
 | Data leaves your computer | Never | Always | If you sync it |
 | Works offline | Yes | Usually not | Yes |
+| Use it on your phone | Yes, privately over Tailscale | Yes | If you sync it |
 | Bank linking | No, by design | Often | No |
 | Ready-made dashboard and charts | Yes | Yes | Build your own |
 | Recurring bills and allowance | Built in | Built in | Build your own |
@@ -211,11 +220,12 @@ npm test    # run the tests
 ```
 monee/
 ├── cli.js        # the monee command: picks the data folder, starts the server, opens the browser
+├── cli/          # monee phone: Tailscale setup, the background service and a built-in QR code
 ├── ledger.js     # opens the ledger and wires its parts together
 ├── ledger/       # entries, recurring, categories, settings, rates, summary, history, backup, app password, migrations
 ├── server/       # JSON API under /api, static files, host and origin checks, lock sessions
 ├── public/       # the app: views, UI helpers and styles
-└── test/         # node --test suites for the ledger, the API and the client
+└── test/         # node --test suites for the ledger, the API, the CLI and the client
 ```
 
 **Good places to start:**
