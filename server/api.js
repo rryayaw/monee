@@ -44,12 +44,12 @@ async function readJson(req, maxBytes) {
   }
 }
 
-export async function handleApi(req, res, { ledger, guard, host, pathname, searchParams }) {
+export async function handleApi(req, res, { ledger, guard, origins, pathname, searchParams }) {
   try {
     const writes = req.method !== 'GET' && req.method !== 'HEAD';
     if (writes) {
       // Only pages served by this Monee may change data.
-      if (req.headers.origin !== `http://${host}`) throw new HttpError(403, 'Invalid origin.');
+      if (!origins.has(req.headers.origin)) throw new HttpError(403, 'Invalid origin.');
       const type = req.headers['content-type']?.split(';')[0]?.trim().toLowerCase();
       // Requests without a body (Undo, Confirm, Delete…) need no content type.
       const hasBody = Number(req.headers['content-length'] ?? 0) > 0 || req.headers['transfer-encoding'];

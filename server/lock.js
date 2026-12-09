@@ -92,9 +92,10 @@ export function makeGuard(ledger, { now = () => Date.now() } = {}) {
       const t = now();
       sessions.set(digest(token), { created: t, seen: t, confirmed: t });
       while (sessions.size > MAX_SESSIONS) sessions.delete(sessions.keys().next().value);
+      const secure = req.viaHttps ? '; Secure' : '';
       res.setHeader(
         'Set-Cookie',
-        `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${MAX_AGE_MS / 1000}`,
+        `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${MAX_AGE_MS / 1000}${secure}`,
       );
     },
 

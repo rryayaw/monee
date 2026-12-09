@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { openLedger } from './ledger.js';
 import { createHandler } from './server/router.js';
+import { parseAllowedOrigins } from './server/origins.js';
 
 const base =
   process.platform === 'win32'
@@ -25,8 +26,17 @@ if (process.argv.includes('--reset-password')) {
   process.exit(0);
 }
 
+// Optional extra addresses, e.g. a Tailscale HTTPS name for phone access.
+let allowedOrigins;
+try {
+  allowedOrigins = parseAllowedOrigins(process.env.MONEE_ALLOWED_ORIGIN);
+} catch (err) {
+  console.error(err.message);
+  process.exit(1);
+}
+
 const server = createServer(
-  createHandler({ ledger, getHost: () => `127.0.0.1:${server.address().port}` }),
+  createHandler({ ledger, allowedOrigins, getHost: () => `127.0.0.1:${server.address().port}` }),
 );
 
 // A random free port by default; MONEE_PORT picks a fixed one.
@@ -38,7 +48,12 @@ if (!Number.isInteger(port) || port < 0 || port > 65535) {
 
 server.listen(port, '127.0.0.1', () => {
   const url = `http://127.0.0.1:${server.address().port}`;
-  console.log(`Monee: ${url}\nLedger: ${join(dir, 'ledger.db')}\nPress Ctrl+C to stop.`);
+  console.log(`Monee: ${url}\nLedger: ${join(dir, 'ledger.db')}`);
+  for (const o of allowedOrigins) console.log(`Also allowed: ${o.origin}`);
+  if (allowedOrigins.length && !ledger.lock.status().enabled) {
+    console.warn('Warning: monee can be reached from other devices, but no app password is set. Set one in Settings → Security.');
+  }
+  console.log('Press Ctrl+C to stop.');
   if (!process.argv.includes('--no-browser')) {
     const [cmd, ...args] =
       process.platform === 'win32'
