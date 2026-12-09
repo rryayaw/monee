@@ -132,27 +132,27 @@ Your choice is saved in your ledger, so it's the same every time you open monee.
 | :--- | :--- |
 | `monee` | Starts monee and opens it in your browser. |
 | `monee --no-browser` | Starts without opening the browser. |
+| `monee phone` | Sets up [using monee on your phone](#use-it-on-your-phone). `monee phone off` undoes it. |
 | `MONEE_PORT=4517 monee` | Uses a fixed port instead of a random one, so you can bookmark it. |
 | `MONEE_DATA_DIR=/some/folder monee` | Keeps your ledger in a folder you choose. |
-| `MONEE_ALLOWED_ORIGIN=https://my-mac.tail1234.ts.net monee` | Also accepts that address, for [using monee on your phone](#use-it-on-your-phone). Comma-separate several. |
+| `MONEE_ALLOWED_ORIGIN=https://my-mac.tail1234.ts.net monee` | Also accepts that address, if you set up phone access yourself instead of with `monee phone`. Comma-separate several. |
 | `monee --reset-password` | Turns off the app password if you've forgotten it, then exits. Your ledger isn't touched. |
 
 ### Use it on your phone
 
-monee still runs on your computer; your phone opens it over [Tailscale](https://tailscale.com), a private network between your own devices. monee keeps listening on `127.0.0.1` only, and nothing is reachable from the internet.
+monee still runs on your computer, and your ledger stays there. Your phone opens it over [Tailscale](https://tailscale.com), a free private network between your own devices. Nothing is reachable from the internet.
 
-1. Install Tailscale on your computer and phone and sign in to the same account. Note your computer's name from `tailscale status`, for example `my-mac.tail1234.ts.net`.
-2. **Set an app password** in Settings → Security first. Anyone on your tailnet could otherwise open your ledger.
-3. Start monee on a fixed port and tell it about that address:
+1. Install Tailscale on your computer ([download](https://tailscale.com/download)) and on your phone (App Store or Google Play). Sign in on both with the same account.
+2. Run:
 
    ```bash
-   MONEE_PORT=4517 MONEE_ALLOWED_ORIGIN=https://my-mac.tail1234.ts.net monee --no-browser
+   monee phone
    ```
 
-4. In another terminal, share it over HTTPS inside your tailnet only: `tailscale serve --bg 4517`. Check with `tailscale serve status` that it isn't using Funnel (the public internet).
-5. On your phone, open `https://my-mac.tail1234.ts.net`, then add it to your Home Screen (Safari: Share → Add to Home Screen; Chrome: menu → Install app).
+   It asks you to set an app password if you haven't, starts monee in the background (on a Mac it also starts when you log in), shares it with your Tailscale devices, and shows a QR code. The first time, Tailscale may print a link to turn on HTTPS for your network; open it, then run `monee phone` again.
+3. Scan the QR code with your phone's camera, then add the page to your Home Screen (Safari: Share → Add to Home Screen; Chrome: menu → Install app).
 
-Your computer has to be awake and running monee for the phone to reach it. The app reloads your numbers whenever you switch back to it, so entries made on one device show up on the other.
+Your computer has to be awake for the phone to reach it. The app reloads your numbers whenever you switch back to it, so entries made on one device show up on the other. Run `monee phone off` to turn it all off.
 
 ### Update or remove
 
@@ -177,7 +177,7 @@ Your ledger is one **unencrypted** SQLite file, `ledger.db`:
 
 - **Anyone who can use your computer, or read that file, can see your finances.** The optional app password (below) only locks the app's screen; it doesn't encrypt the file.
 - **There's no automatic backup.** If your disk fails or the file is deleted, the data is gone unless you've saved a backup.
-- **monee stays off the network.** The server only listens on `127.0.0.1`, refuses requests addressed to any other host name (unless you allow one with `MONEE_ALLOWED_ORIGIN`), and only accepts changes from its own page. Never forward its port or put it on the public internet. To use it from your phone, use Tailscale as described in [Use it on your phone](#use-it-on-your-phone).
+- **monee stays off the network.** The server only listens on `127.0.0.1`, refuses requests addressed to any other host name (unless you allow one with `monee phone` or `MONEE_ALLOWED_ORIGIN`), and only accepts changes from its own page. Never forward its port or put it on the public internet. To use it from your phone, use Tailscale as described in [Use it on your phone](#use-it-on-your-phone).
 
 **A few simple habits go a long way:**
 
