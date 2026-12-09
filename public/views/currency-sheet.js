@@ -5,7 +5,7 @@ import { openSheet } from '../ui/sheet.js';
 import { toast } from '../ui/toast.js';
 import { store } from '../store.js';
 import { api } from '../api.js';
-import { dayMonth, shortDate, money, convert, toAmountText } from '../format.js';
+import { shortDate, money, convert, toAmountText } from '../format.js';
 import { ROWS, row, saveSetting } from './settings.js';
 import { ledgerCurrency } from './common.js';
 
@@ -317,13 +317,10 @@ const currencyRow = () => {
   const cur = currencyOf(account.currency);
   return row({
     label: 'Currency & rates',
-    description: rates.updatedAt
-      ? `${account.currency} ledger. Rates last updated ${dayMonth(rates.updatedAt)}, set by you.`
-      : `${account.currency} ledger. Add conversion rates any time.`,
     value: `${account.currency} · ${cur?.symbol ?? ''}`,
     open: openCurrencySheet,
     key: 'set-currency',
   });
 };
 currencyRow.order = 10;
-ROWS.ledger.push(currencyRow);
+ROWS.money.push(currencyRow);

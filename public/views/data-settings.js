@@ -16,12 +16,11 @@ const add = (group, order, render) => {
 const pill = (label, attrs) =>
   attrs.href ? h('a', { class: 'btn btn-pill', ...attrs }, label) : h('button', { type: 'button', class: 'btn btn-pill', ...attrs }, label);
 
-// ── Data and backup ───────────────────────────────────────────────────────
+// ── Data ───────────────────────────────────────────────────────
 
 add('data', 10, () =>
   row({
     label: 'Export CSV',
-    description: 'Every entry, for spreadsheets.',
     control: pill('Export', {
       'aria-label': 'Export every entry as CSV',
       onclick: () => downloadWithPassword('/api/export.csv', 'Enter your password to export every entry.'),
@@ -32,7 +31,6 @@ add('data', 10, () =>
 add('data', 20, () =>
   row({
     label: 'Download backup',
-    description: 'Everything in one .json file, to keep somewhere safe.',
     control: pill('Download', {
       'aria-label': 'Download a full backup',
       onclick: () => downloadWithPassword('/api/backup', 'Enter your password to download a full backup.'),
@@ -76,12 +74,11 @@ add('data', 30, () => {
   });
   return row({
     label: 'Restore from backup',
-    description: 'Replaces everything in this ledger.',
     control: h('span', null, input, pill('Restore', { onclick: () => input.click(), 'aria-label': 'Restore from a backup file' })),
   });
 });
 
-// ── Danger zone ───────────────────────────────────────────────────────────
+// ── Delete all ────────────────────────────────────────────────────────────
 
 function openDeleteAllSheet() {
   let typed = '';
@@ -132,10 +129,9 @@ function openDeleteAllSheet() {
   });
 }
 
-add('danger', 10, () =>
+add('data', 40, () =>
   row({
     label: 'Delete all data',
-    description: 'Removes every entry, category and setting.',
     control: pill('Delete…', { onclick: openDeleteAllSheet }),
   }),
 );

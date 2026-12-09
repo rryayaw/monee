@@ -152,9 +152,6 @@ async function saveLockAfter(value) {
 add(10, () =>
   row({
     label: 'App password',
-    description: lockInfo().enabled
-      ? 'Asked for when monee opens and after it sits idle.'
-      : 'Lock monee with a password on this computer.',
     value: lockInfo().enabled ? 'On' : 'Off',
     open: openPasswordSheet,
     key: 'set-password',
@@ -165,7 +162,6 @@ add(20, () =>
   lockInfo().enabled
     ? row({
         label: 'Lock after',
-        description: 'Time with no clicks or typing.',
         control: h(
           'select',
           { id: 'set-lock-after', class: 'metric-select small', 'aria-label': 'Lock after', onchange: (e) => saveLockAfter(e.target.value) },
@@ -175,11 +171,10 @@ add(20, () =>
     : null,
 );
 
-add(30, () =>
+add(40, () =>
   lockInfo().enabled
     ? row({
         label: 'Lock now',
-        description: 'Hide your ledger until the password is entered.',
         control: h('button', { type: 'button', class: 'btn btn-pill', onclick: lockNow }, 'Lock'),
       })
     : null,
