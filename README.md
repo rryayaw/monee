@@ -15,6 +15,13 @@
 
 monee is a calm, private money ledger that runs on your own computer. There's no sign-up, no bank linking, no cloud, no ads and no tracking. Everything is kept in one file on your disk. Open it, see what you have, log what changed, close it.
 
+```bash
+npm install -g @rryayaw/monee
+monee
+```
+
+Needs [Node.js](https://nodejs.org) 22.13 or newer. More in [Quick start](#quick-start).
+
 <div align="center">
   <a href="#quick-start">Quick start</a> ·
   <a href="#features">Features</a> ·
