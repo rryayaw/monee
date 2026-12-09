@@ -303,6 +303,7 @@
 /* Sheets (native dialog) */
 .sheet {
   max-height: calc(100vh - 48px);
+  max-height: calc(100dvh - 48px); /* shrinks with a phone's on-screen keyboard */
   padding: 25px;
   border: 1px solid var(--rule);
   border-radius: 14px;
@@ -377,6 +378,7 @@
   position: fixed;
   left: 50%;
   bottom: 24px;
+  bottom: calc(24px + env(safe-area-inset-bottom));
   transform: translateX(-50%);
   z-index: 100;
   width: min(480px, calc(100vw - 24px));
@@ -716,4 +718,36 @@
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+/* Touch screens: text fields at 16px so iOS doesn't zoom in on focus, and
+   small buttons get a bigger tap area without looking bigger. */
+@media (max-width: 560px), (pointer: coarse) {
+  .field-input,
+  .search-input,
+  .cat-input,
+  .rate-input,
+  .metric-select,
+  .metric-select.small,
+  textarea,
+  select:not(.period-select) {
+    font-size: 16px;
+  }
+}
+
+@media (pointer: coarse) {
+  .icon-btn,
+  .btn-pill,
+  .chip,
+  .lock-eye {
+    position: relative;
+  }
+  .icon-btn::after,
+  .btn-pill::after,
+  .chip::after,
+  .lock-eye::after {
+    content: '';
+    position: absolute;
+    inset: -6px;
+  }
 }
