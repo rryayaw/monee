@@ -13,11 +13,13 @@ const TYPES = {
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
   '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
 };
 
-// The policy for every response: scripts, styles, fonts and API calls from this origin only.
+// The policy for every response: scripts, styles, fonts, the app manifest and
+// API calls from this origin only.
 export const APP_CSP =
-  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'";
+  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'";
 
 // Serves a file from public/. `path` is relative to it ("" means index.html).
 // Returns false if there is no such file, so the caller can 404.
