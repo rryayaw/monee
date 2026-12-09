@@ -32,15 +32,11 @@ monee is a calm, private money ledger that runs on your own computer. There's no
 
 <div align="center">
   <img src="./assets/home.png" alt="monee Home on a phone: balance, allowance left, coming up and a spending chart" width="260">
-  <img src="./assets/log.png" alt="monee Log on a phone: adding a purchase with a category, date and note" width="260">
   <img src="./assets/history.png" alt="monee History on a phone: a month's totals, spending by category and every entry" width="260">
-  <br>
-  <img src="./assets/settings.png" alt="monee Settings on a phone: Money, Display, Security and Data" width="260">
   <img src="./assets/phone.png" alt="Turning on phone access: a QR code to scan with your phone's camera" width="260">
-  <img src="./assets/lock.png" alt="The lock screen asking for the app password" width="260">
 </div>
 
-<p align="center"><sub>Home, Log, History, Settings, phone access and the lock screen, on a phone. All amounts are made up.</sub></p>
+<p align="center"><sub>Home, History and phone access, on a phone. All amounts are made up.</sub></p>
 
 monee is for anyone who wants to keep an eye on their money without handing their financial life to an app company: students on an allowance, freelancers with uneven income, or anyone who just likes knowing where it all went.
 
