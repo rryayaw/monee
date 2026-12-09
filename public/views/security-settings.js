@@ -20,7 +20,7 @@ const lockInfo = () => store.data.lock ?? { enabled: false, idleMinutes: 15 };
 
 // Set, change or turn off the app password. Changing or turning it off needs
 // the current one; the server checks it (and slows down repeated wrong tries).
-function openPasswordSheet() {
+export function openPasswordSheet() {
   const enabled = lockInfo().enabled;
   const draft = { current: '', password: '', confirm: '', show: false, busy: false };
   let errors = {};

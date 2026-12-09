@@ -19,6 +19,7 @@ import './views/settings-sheets.js';
 import './views/currency-sheet.js';
 import './views/data-settings.js';
 import './views/security-settings.js';
+import './views/phone-settings.js';
 
 setEntryOpener(openEntrySheet);
 
