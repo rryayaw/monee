@@ -92,6 +92,25 @@ ROWS.display.push(
   ),
 );
 
+ROWS.display.push(
+  Object.assign(
+    () =>
+      row({
+        label: 'Hide balance on Home',
+        control: toggle({
+          id: 'set-hide-balance',
+          label: 'Hide balance on Home',
+          checked: store.data.settings.hideBalance,
+          onChange: (on) => {
+            store.setUi({ balanceShown: false });
+            saveSetting({ hideBalance: on }, on ? 'Home will open with your numbers hidden' : 'Home will show your numbers');
+          },
+        }),
+      }),
+    { order: 10 },
+  ),
+);
+
 const wideOnly = (el) => {
   el.classList.add('wide-only');
   return el;
