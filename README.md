@@ -102,7 +102,7 @@ monee is a binder with four tabs. On a computer, each has a compact layout and a
 | **Home** | Your numbers up front, quick Purchase and Income buttons, what's coming up, a daily spending chart against your allowance, and your latest entries. |
 | **Log** | Add a purchase or income with a category, date, time and note, or switch to **Recurring** to add rent, pay or a subscription. Confirm recurring items when they're paid, and edit or undo anything you logged today. |
 | **History** | Pick any month, or a custom date range, to see totals, spending or income by category, and every entry grouped by day, with search and filters. |
-| **Settings** | Four sections: **Money** (currency and rates, starting balance, monthly allowance, categories), **Display** (Home numbers), **Security** (app password, lock timer, phone access) and **Data** (CSV export, backup, restore, delete all). |
+| **Settings** | Four sections: **Money** (currency and rates, starting balance, monthly allowance, categories), **Display** (hide balance, Home numbers), **Security** (app password, lock timer, phone access) and **Data** (CSV export, backup, restore, delete all). |
 
 ### Make Home yours
 
@@ -116,6 +116,8 @@ Tap the label above Home's big number (or go to Settings → Display → Home nu
 | **Swipe** | One big number at a time. Swipe, drag or use the arrow keys to flip through them. monee opens where you left off. |
 
 Your choice is saved in your ledger, so it's the same every time you open monee.
+
+Home's numbers start hidden, so nobody glancing at your screen sees them. Tap the eye next to the label to show them; they hide again the next time you open monee. To always show them, turn off Settings → Display → Hide balance on Home.
 
 ### How the money works
 
