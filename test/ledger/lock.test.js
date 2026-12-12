@@ -100,7 +100,7 @@ test('an older ledger gains the app_lock table without a password', () => {
   try {
     openLedger(dir).close();
     const db = new DatabaseSync(join(dir, 'ledger.db'));
-    db.exec('DROP TABLE app_lock; PRAGMA user_version = 11');
+    db.exec('DROP TABLE app_lock; ALTER TABLE settings DROP COLUMN hide_balance; PRAGMA user_version = 11');
     db.close();
     const ledger = openLedger(dir);
     assert.equal(ledger.lock.status().enabled, false);

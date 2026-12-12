@@ -14,9 +14,24 @@ import { openHomeNumbersSheet } from './home-numbers-sheet.js';
 
 export { METRICS, metricValue };
 
+// With "Hide balance" on, Home's numbers stay hidden until the eye button
+// shows them. Shown only until monee is opened or unlocked again.
+const isHidden = () => Boolean(store.data.settings.hideBalance) && !store.ui.balanceShown;
+const MASK = '••••••';
+
 // Big number: the symbol small and grey, the number large and light.
 function bigValue(id, s) {
   const currency = ledgerCurrency();
+  if (isHidden()) {
+    return h(
+      'p',
+      { class: 'big-value' },
+      h('span', { class: 'big-symbol', 'aria-hidden': 'true' }, currency.symbol),
+      // The dots sit inside a display-size line, so showing the number doesn't move anything.
+      h('span', { class: 't-display', 'aria-hidden': 'true' }, h('span', { class: 'masked' }, MASK)),
+      h('span', { class: 'visually-hidden' }, 'Hidden'),
+    );
+  }
   const value = metricValue(id, s);
   if (value === null) return h('p', { class: 'big-value t-display muted' }, '—');
   const { numberFormat } = store.data.settings;
@@ -38,7 +53,7 @@ function convertedLine(id, s) {
   const code = rates.showConverted;
   const rate = rates.rates.find((r) => r.code === code);
   const value = metricValue(id, s);
-  if (!rate || value === null) return null;
+  if (!rate || value === null || isHidden()) return null;
   const target = currencies.find((c) => c.code === code);
   const amount = convert(value, ledgerCurrency().digits, target.digits, rate.perUnit);
   return h(
@@ -49,25 +64,64 @@ function convertedLine(id, s) {
   );
 }
 
-// The chip above the numbers: names what's shown and opens the picker.
-function numbersChip(label) {
+// Shows or hides Home's numbers. Only there while "Hide balance" is on.
+function eyeButton() {
+  if (!store.data.settings.hideBalance) return null;
+  const hidden = isHidden();
+  const label = hidden ? 'Show your numbers' : 'Hide your numbers';
   return h(
     'button',
-    { type: 'button', class: 'metric-chip metric-btn', 'aria-haspopup': 'dialog', onclick: openHomeNumbersSheet },
-    h('span', { class: 'metric-btn-label' }, label),
-    h('span', { class: 'visually-hidden' }, '. Change Home numbers'),
-    icon(ICONS.chevronDown, { size: 12 }),
+    {
+      type: 'button',
+      class: 'icon-btn small eye-btn',
+      title: label,
+      'aria-label': label,
+      dataset: { key: 'home-eye' },
+      onclick: () => store.setUi({ balanceShown: hidden }),
+    },
+    icon(hidden ? ICONS.eye : ICONS.eyeOff),
+  );
+}
+
+// The chip above the numbers: names what's shown and opens the picker,
+// with the eye button beside it.
+function numbersChip(label) {
+  return h(
+    'div',
+    { class: 'metric-head' },
+    h(
+      'button',
+      { type: 'button', class: 'metric-chip metric-btn', 'aria-haspopup': 'dialog', onclick: openHomeNumbersSheet },
+      h('span', { class: 'metric-btn-label' }, label),
+      h('span', { class: 'visually-hidden' }, '. Change Home numbers'),
+      icon(ICONS.chevronDown, { size: 12 }),
+    ),
+    eyeButton(),
   );
 }
 
 // One number in full: big value, converted line and its caption.
+// Captions name amounts too, so they're hidden along with the number.
 function bigBlock(id, s) {
-  return [bigValue(id, s), convertedLine(id, s), h('p', { class: 't-small muted' }, caption(id, s))];
+  return [
+    bigValue(id, s),
+    convertedLine(id, s),
+    h('p', { class: 't-small muted' }, isHidden() ? 'Hidden. Tap the eye to show.' : caption(id, s)),
+  ];
 }
 
 // A smaller number: its label and value, for Spotlight and Tiles.
 function smallNumber(id, s, size) {
   const v = metricValue(id, s);
+  if (isHidden()) {
+    return h(
+      'div',
+      { class: ['num', `num-${size}`] },
+      h('span', { class: 't-caption muted num-label' }, metricLabel(id)),
+      h('span', { class: 'num-value masked', 'aria-hidden': 'true' }, MASK),
+      h('span', { class: 'visually-hidden' }, 'Hidden'),
+    );
+  }
   const positive = v !== null && v > 0 && (SIGNED.has(id) || id === 'earned_month');
   return h(
     'div',
