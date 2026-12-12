@@ -36,6 +36,7 @@ function upgradeV1(v1) {
       allowance_start_day: 1,
       allowance_rollover: false,
       start_expanded: false,
+      hide_balance: true,
     },
     categories,
     entries: v1.entries.map((e) => ({
@@ -95,6 +96,8 @@ function validateV2(p) {
   if (typeof s.allowance_rollover !== 'boolean' || typeof s.start_expanded !== 'boolean') {
     fail('Backup on/off settings must be true or false.');
   }
+  // Hiding Home's numbers came later; backups without it hide them, like a new ledger.
+  if (s.hide_balance != null && typeof s.hide_balance !== 'boolean') fail('Backup on/off settings must be true or false.');
 
   const categories = list(p.categories, 'categories', MAX_CATEGORIES);
   uniqueIds(categories, 'Category');
@@ -189,6 +192,7 @@ export function makeBackup(db) {
           home_metrics: s.home_metrics ? s.home_metrics.split(',') : null,
           home_layout: s.home_layout ?? 'single',
           home_focus: s.home_focus ?? null,
+          hide_balance: bool(s.hide_balance),
         },
         categories: db
           .prepare('SELECT id, kind, name, position, is_other FROM categories ORDER BY id')
@@ -297,8 +301,8 @@ export function makeBackup(db) {
         db.prepare(
           `INSERT INTO settings (id, number_format, date_format, big_number, allowance, allowance_start_day,
                                  allowance_rollover, start_expanded, rates_updated_at, show_converted,
-                                 home_metrics, home_layout, home_focus)
-           VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                                 home_metrics, home_layout, home_focus, hide_balance)
+           VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         ).run(
           s.number_format,
           s.date_format,
@@ -312,6 +316,7 @@ export function makeBackup(db) {
           s.home_metrics ? parseHomeMetrics(s.home_metrics).value : null,
           s.home_layout ?? 'single',
           s.home_focus ?? null,
+          s.hide_balance === false ? 0 : 1,
         );
         const insCat = db.prepare('INSERT INTO categories (id, kind, name, position, is_other) VALUES (?, ?, ?, ?, ?)');
         for (const c of data.categories) insCat.run(c.id, c.kind, c.name.trim(), c.position, c.is_other ? 1 : 0);

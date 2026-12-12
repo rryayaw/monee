@@ -217,6 +217,14 @@ export const MIGRATIONS = [
       );
     `);
   },
+
+  // 13: Home hides its numbers until you tap the eye (on by default, older ledgers too)
+  (db) => {
+    db.exec(`
+      ALTER TABLE settings ADD COLUMN hide_balance INTEGER NOT NULL DEFAULT 1
+        CHECK (hide_balance IN (0, 1));
+    `);
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

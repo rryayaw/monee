@@ -12,6 +12,9 @@ test('settings change only the keys sent', async () => {
     assert.equal(res.json.settings.numberFormat, 'us', 'untouched');
     assert.equal(res.json.summary.allowance.amount, 180000);
     assert.equal((await api.patch('/api/settings', { startExpanded: 'yes' })).status, 422);
+    assert.equal(res.json.settings.hideBalance, true, 'Home numbers start hidden');
+    assert.equal((await api.patch('/api/settings', { hideBalance: false })).json.settings.hideBalance, false);
+    assert.equal((await api.patch('/api/settings', { hideBalance: 'off' })).status, 422);
   } finally {
     await api.close();
   }

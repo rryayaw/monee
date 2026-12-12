@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { tempLedger } from '../helpers.js';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { openLedger } from '../../ledger.js';
+import { tempLedger, tempDir } from '../helpers.js';
 
 function setUp() {
   const t = tempLedger();
@@ -144,6 +147,39 @@ test('bad Home layouts and number lists are rejected', () => {
     ]) {
       assert.throws(() => ledger.settings.update(patch), (err) => Object.keys(err.fields).length === 1, JSON.stringify(patch));
     }
+  } finally {
+    cleanup();
+  }
+});
+
+test('Home numbers start hidden, and hiding them can be turned off and on', () => {
+  const { ledger, cleanup } = setUp();
+  try {
+    assert.equal(ledger.settings.get().hideBalance, true);
+    assert.equal(ledger.settings.update({ hideBalance: false }).hideBalance, false);
+    assert.equal(ledger.settings.update({ hideBalance: true }).hideBalance, true);
+    assert.throws(() => ledger.settings.update({ hideBalance: 'no' }), /on or off/);
+    assert.throws(() => ledger.settings.update({ hideBalance: 0 }), /on or off/);
+  } finally {
+    cleanup();
+  }
+});
+
+test('an older ledger gains hidden Home numbers and keeps its other settings', () => {
+  const { dir, cleanup } = tempDir();
+  try {
+    const first = openLedger(dir);
+    first.account.setup({ currency: 'USD', opening: '0' });
+    first.settings.update({ numberFormat: 'eu', startExpanded: true });
+    first.close();
+    // Undo migration 13, as a 2.1.0 ledger would be.
+    const db = new DatabaseSync(join(dir, 'ledger.db'));
+    db.exec('ALTER TABLE settings DROP COLUMN hide_balance; PRAGMA user_version = 12');
+    db.close();
+    const ledger = openLedger(dir);
+    const s = ledger.settings.get();
+    assert.deepEqual([s.hideBalance, s.numberFormat, s.startExpanded], [true, 'eu', true]);
+    ledger.close();
   } finally {
     cleanup();
   }
