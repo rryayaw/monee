@@ -215,6 +215,25 @@
   align-self: flex-start;
 }
 
+/* The chip and, when Hide balance is on, the eye button beside it */
+.metric-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+}
+
+/* Dots in place of a hidden amount */
+.masked {
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.big-value .masked {
+  font-size: 0.5em;
+  vertical-align: middle;
+}
+
 .metric-select {
   appearance: none;
   min-height: 27px;

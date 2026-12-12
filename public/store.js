@@ -2,13 +2,14 @@
 // `store.subscribe` tells them something changed.
 //
 //   data: what /api/state returned (account, settings, categories, …)
-//   ui:   which tab is open and whether the binder is expanded
+//   ui:   which tab is open, whether the binder is expanded, and whether
+//         Home's hidden numbers have been shown
 
 const listeners = new Set();
 
 export const store = {
   data: null,
-  ui: { tab: 'home', expanded: false },
+  ui: { tab: 'home', expanded: false, balanceShown: false },
 
   subscribe(fn) {
     listeners.add(fn);

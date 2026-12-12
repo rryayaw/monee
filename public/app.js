@@ -233,7 +233,8 @@ async function openApp() {
   }
   // "Start in full page" decides the layout each time Monee opens.
   store.data = data;
-  store.ui = { ...store.ui, expanded: Boolean(data.settings?.startExpanded), tab: tabFromHash(location.hash) };
+  // Hidden Home numbers are hidden again each time it opens or unlocks.
+  store.ui = { ...store.ui, expanded: Boolean(data.settings?.startExpanded), balanceShown: false, tab: tabFromHash(location.hash) };
   locked = false;
   lastActive = Date.now();
   lastPing = Date.now();
