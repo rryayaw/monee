@@ -108,6 +108,8 @@ const FIELDS = {
   },
   allowanceRollover: { column: 'allowance_rollover', read: (v) => v === 1, parse: parseBoolean },
   startExpanded: { column: 'start_expanded', read: (v) => v === 1, parse: parseBoolean },
+  // Home opens with its numbers hidden; the eye button shows them.
+  hideBalance: { column: 'hide_balance', read: (v) => v === 1, parse: parseBoolean },
 };
 
 function parseBoolean(value) {

@@ -127,3 +127,26 @@ test('a backup made before Home layouts restores with the single big number', ()
     b.cleanup();
   }
 });
+
+test('hiding Home numbers is kept in backups; older backups hide them', () => {
+  const a = filled();
+  const b = tempLedger();
+  try {
+    a.ledger.settings.update({ hideBalance: false });
+    const backup = a.ledger.backup.export();
+    assert.equal(backup.settings.hide_balance, false);
+    b.ledger.backup.restore(JSON.stringify(backup));
+    assert.equal(b.ledger.settings.get().hideBalance, false);
+
+    delete backup.settings.hide_balance;
+    b.ledger.backup.restore(JSON.stringify(backup));
+    assert.equal(b.ledger.settings.get().hideBalance, true);
+
+    backup.settings.hide_balance = 'yes';
+    assert.throws(() => b.ledger.backup.restore(JSON.stringify(backup)), /true or false/);
+    assert.equal(b.ledger.settings.get().hideBalance, true, 'a refused backup changes nothing');
+  } finally {
+    a.cleanup();
+    b.cleanup();
+  }
+});
