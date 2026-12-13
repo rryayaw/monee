@@ -141,7 +141,7 @@ export function renderSettings() {
         return rows.length > 0 && group(title, description, rows, `set-${name}`);
       }),
     ),
-    h('p', { class: 'settings-foot t-caption muted' }, wordmark(), ' 2.1 · local ledger'),
+    h('p', { class: 'settings-foot t-caption muted' }, wordmark(), ' 2.2 · local ledger'),
   );
 }
 
