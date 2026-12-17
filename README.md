@@ -20,7 +20,7 @@ npm install -g @rryayaw/monee
 monee
 ```
 
-Needs [Node.js](https://nodejs.org) 22.13 or newer. More in [Quick start](#quick-start).
+Needs [Node.js](https://nodejs.org) 22.13 or newer. More in [Quick start](#quick-start). New to the terminal? Follow the [step-by-step setup](#never-used-a-terminal).
 
 <div align="center">
   <a href="#quick-start">Quick start</a> ·
@@ -75,6 +75,21 @@ monee opens in your browser at a local `http://127.0.0.1:<port>` address. Press 
 - A `monee` command you can run any time.
 - A new, empty ledger, with a short setup for your currency, starting balance, monthly allowance and an optional app password.
 - The app in your browser, served only to your own computer.
+
+### Never used a terminal?
+
+No problem. This takes about five minutes, and you only do it once.
+
+<div align="center">
+  <img src="./assets/setup.gif" alt="Step-by-step setup on a Mac: download the Node.js installer from nodejs.org and click through it, open Terminal with Command and Space, type npx @rryayaw/monee and press Return twice, then answer monee's four setup questions. All amounts are made up." width="800">
+</div>
+
+1. **Get Node.js**, the free program monee runs on. Go to [nodejs.org/en/download](https://nodejs.org/en/download), scroll past the code and click **macOS Installer (.pkg)** (on Windows, **Windows Installer (.msi)**). Open the file and click **Continue** (on Windows, **Next**) until it's done. Your Mac may ask for its password.
+2. **Open Terminal.** On a Mac, press **⌘ Command** and **Space** together, type `Terminal` and press **Return**. On Windows, press the **Start** key, type `cmd` and press **Enter**.
+3. **Start monee.** Type `npx @rryayaw/monee` and press **Return**. The first time, it asks `Ok to proceed? (y)`: press **Return** again. monee opens in your browser.
+4. **Answer four questions:** your currency, how much money you have now, a monthly allowance and an app password. The last two are optional, and you can change any of them later in Settings.
+
+Next time, open Terminal and type the same command. Keep the Terminal window open while you use monee, and close it when you're done. Everything you've logged stays saved.
 
 ### Try it without installing
 
