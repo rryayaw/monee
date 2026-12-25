@@ -139,6 +139,27 @@ test('spending by category is biggest first with shares', () => {
   }
 });
 
+test('last month is compared up to the same day, or in full once this month is over', () => {
+  const { ledger, cleanup } = setUp(); // started 2026-10-01
+  try {
+    log(ledger, 'purchase', '10', '2026-10-05');
+    log(ledger, 'purchase', '20', '2026-10-28');
+    log(ledger, 'income', '500', '2026-10-28');
+    assert.deepEqual(ledger.summary.before('2026-11-10', '2026-11-10'), {
+      period: { start: '2026-10-01', end: '2026-10-10' }, whole: false, spent: 1000, earned: 0,
+    });
+    assert.deepEqual(ledger.summary.before('2026-11-01', '2026-12-05'), {
+      period: { start: '2026-10-01', end: '2026-10-31' }, whole: true, spent: 3000, earned: 50000,
+    });
+    // a longer month never reaches past the end of a shorter one
+    assert.equal(ledger.summary.before('2027-03-01', '2027-03-30').period.end, '2027-02-28');
+    assert.equal(ledger.summary.before('2026-10-15', '2026-11-10'), null, 'nothing before the first month');
+    assert.equal(ledger.summary.before('2027-01-15', '2026-12-25'), null, 'not for months still to come');
+  } finally {
+    cleanup();
+  }
+});
+
 test('daily spending covers every day of the period', () => {
   const { ledger, cleanup } = setUp();
   try {

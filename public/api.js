@@ -79,6 +79,7 @@ export const api = {
 
   summary: (day) => request('GET', `/summary${qs({ day })}`),
   rangeSummary: (start, end) => request('GET', `/summary${qs({ start, end })}`),
+  exportHref: (params) => `/api/export.csv${qs(params)}`,
   history: (params) => request('GET', `/history${qs(params)}`),
 
   calendarHistory: (month) => request('GET', `/calendar/history${qs({ month })}`),

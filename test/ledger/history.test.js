@@ -61,6 +61,11 @@ test('filters by type and category, and searches title, note and category', () =
     assert.deepEqual(titles({ q: 'fresh' }), ['Groceries'], 'matches the note');
     assert.deepEqual(titles({ q: 'food' }), ['Coffee'], 'matches the category name');
     assert.deepEqual(titles({ q: '%' }), [], 'wildcards are literal');
+
+    const found = ledger.history.list({ ...NOV, type: 'purchase', limit: 1 });
+    const all = ledger.history.list({ ...NOV, type: 'purchase' }).entries;
+    assert.equal(found.net, all.reduce((sum, e) => sum + e.amount, 0), 'the net covers every match, not just this page');
+    assert.equal(ledger.history.list({ ...NOV, q: '%' }).net, 0);
   } finally {
     cleanup();
   }

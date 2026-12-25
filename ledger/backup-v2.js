@@ -177,7 +177,7 @@ function validateV2(p) {
   return { account: a, settings: s, categories, entries, recurring, rates };
 }
 
-export function makeBackup(db) {
+export function makeBackup(db, { history }) {
   const bool = (v) => v === 1;
 
   return {
@@ -252,17 +252,11 @@ export function makeBackup(db) {
 
     // Every entry as CSV for spreadsheets, oldest first. Text cells are
     // escaped so a title like "=SUM(A1)" can't run as a formula.
-    exportCsv() {
+    // Every entry, or only those matching History's dates and filters.
+    exportCsv(filters) {
       const a = db.prepare('SELECT currency FROM account WHERE id = 1').get();
       if (!a) return null;
-      const rows = db
-        .prepare(
-          `SELECT e.day, e.time, e.amount, e.title, e.note, c.name AS category
-             FROM entries e LEFT JOIN categories c ON c.id = e.category_id
-            WHERE e.deleted_at IS NULL
-            ORDER BY e.day, COALESCE(e.time, ''), e.id`,
-        )
-        .all();
+      const rows = history.rows(filters);
       const lines = ['date,time,type,title,category,amount,currency,note'];
       for (const r of rows) {
         lines.push(

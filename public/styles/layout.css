@@ -924,7 +924,20 @@
   display: flex;
   align-items: baseline;
   gap: 10px;
+  width: 100%;
+  padding: 4px 0 2px;
   font: var(--body);
+  text-align: left;
+}
+
+.cat-bar-line:hover .cat-bar-name,
+.cat-bar-line[aria-pressed='true'] .cat-bar-name {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.cat-bar-line[aria-pressed='true'] .cat-bar-name {
+  font: var(--body-medium);
 }
 
 .cat-bar-name {
@@ -998,6 +1011,18 @@
 
 .search-input:focus-visible {
   box-shadow: none;
+}
+
+/* What the filters found, and the ways out */
+.matching {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.matching strong {
+  font-weight: 500;
 }
 
 .filter-row {
