@@ -2,7 +2,8 @@ import { InputError } from '../ledger.js';
 import { readBody } from './http.js';
 
 const MAX_JSON_BYTES = 65536;
-export const MAX_RESTORE_BYTES = 4 * 1048576;
+// Room for the largest backup monee accepts (see MAX_ENTRIES in ledger/backup-v2.js).
+export const MAX_RESTORE_BYTES = 64 * 1048576;
 
 export class HttpError extends Error {
   constructor(status, message, extra = {}) {

@@ -8,7 +8,7 @@ import { normalizeRate } from './rates.js';
 import { csvSafeTextCell, validateBackupPayload } from './backup.js';
 
 export const BACKUP_VERSION = 2;
-const MAX_ENTRIES = 50000;
+const MAX_ENTRIES = 200000;
 const MAX_RECURRING = 1000;
 const MAX_CATEGORIES = 200;
 const MAX_RATES = 20;

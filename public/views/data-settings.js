@@ -41,8 +41,9 @@ add('data', 20, () =>
 // Restore reads the chosen file in the browser and sends its text.
 async function restoreFrom(file) {
   if (!file) return;
-  if (file.size > 4 * 1048576) {
-    toast('That file is too big to be a Monee backup.');
+  // The server takes 64 MB, and the text grows a little on the way there.
+  if (file.size > 48 * 1048576) {
+    toast('That file is too big to be a monee backup.');
     return;
   }
   const ok = await confirmSheet({
