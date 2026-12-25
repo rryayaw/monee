@@ -253,6 +253,17 @@ export const MIGRATIONS = [
       );
     `);
   },
+
+  // 16: bills can be kept out of the monthly allowance. Entries keep their own
+  //     mark, so earlier months stay as they were when the bill changes.
+  (db) => {
+    for (const table of ['recurring', 'entries']) {
+      db.exec(`
+        ALTER TABLE ${table} ADD COLUMN outside_allowance INTEGER NOT NULL DEFAULT 0
+          CHECK (outside_allowance IN (0, 1));
+      `);
+    }
+  },
 ];
 
 // Older entries don't say whether they came from a recurring item. Confirming

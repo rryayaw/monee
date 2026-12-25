@@ -16,6 +16,7 @@ const MAX_RATES = 20;
 const isSafe = (n) => typeof n === 'number' && Number.isSafeInteger(n);
 const isTime = (t) => typeof t === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(t);
 const optString = (v, max) => v === null || v === undefined || (typeof v === 'string' && v.length <= max);
+const optBoolean = (v) => v === null || v === undefined || typeof v === 'boolean';
 
 // Turns a validated v1 backup into the v2 shape: default categories, and each
 // entry's text kept as its title under Other.
@@ -128,6 +129,7 @@ function validateV2(p) {
     if (kinds.get(e.category_id) !== kind) fail(`${n} points at a missing or wrong-kind category.`);
     if (!optString(e.note, 200)) fail(`${n} note is too long.`);
     if (!optString(e.created_at, 40)) fail(`${n} has a bad created_at.`);
+    if (!optBoolean(e.outside_allowance)) fail(`${n} outside_allowance must be true or false.`);
     total += e.amount;
     if (!Number.isSafeInteger(total)) fail('Backup totals are out of range.');
   }
@@ -146,6 +148,7 @@ function validateV2(p) {
     const kind = r.kind === 'income' ? 'income' : 'purchase';
     if (kinds.get(r.category_id) !== kind) fail(`${n} points at a missing or wrong-kind category.`);
     if (!optString(r.note, 200)) fail(`${n} note is too long.`);
+    if (!optBoolean(r.outside_allowance)) fail(`${n} outside_allowance must be true or false.`);
   }
 
   // Links to recurring items came later; restore() works them out for backups without them.
@@ -210,18 +213,18 @@ export function makeBackup(db, { history }) {
           .map((c) => ({ ...c, is_other: bool(c.is_other) })),
         entries: db
           .prepare(
-            `SELECT id, day, time, amount, title, category_id, note, created_at, recurring_id, due_day
+            `SELECT id, day, time, amount, title, category_id, note, created_at, recurring_id, due_day, outside_allowance
                FROM entries WHERE deleted_at IS NULL ORDER BY id`,
           )
           .all()
-          .map((e) => ({ ...e })),
+          .map((e) => ({ ...e, outside_allowance: bool(e.outside_allowance) })),
         recurring: db
           .prepare(
-            `SELECT id, title, kind, amount, cadence, anchor_day, next_day, active, category_id, note
+            `SELECT id, title, kind, amount, cadence, anchor_day, next_day, active, category_id, note, outside_allowance
                FROM recurring ORDER BY id`,
           )
           .all()
-          .map((r) => ({ ...r, active: bool(r.active) })),
+          .map((r) => ({ ...r, active: bool(r.active), outside_allowance: bool(r.outside_allowance) })),
         rates: {
           updated_at: s.rates_updated_at ?? null,
           show_converted: s.show_converted ?? null,
@@ -326,18 +329,18 @@ export function makeBackup(db, { history }) {
         const insCat = db.prepare('INSERT INTO categories (id, kind, name, position, is_other) VALUES (?, ?, ?, ?, ?)');
         for (const c of data.categories) insCat.run(c.id, c.kind, c.name.trim(), c.position, c.is_other ? 1 : 0);
         const insEntry = db.prepare(
-          `INSERT INTO entries (id, day, time, amount, title, category, category_id, note, created_at, recurring_id, due_day)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO entries (id, day, time, amount, title, category, category_id, note, created_at, recurring_id, due_day, outside_allowance)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         );
         for (const e of data.entries) {
-          insEntry.run(e.id, e.day, e.time, e.amount, e.title, e.title, e.category_id, e.note ?? null, e.created_at ?? null, e.recurring_id ?? null, e.due_day ?? null);
+          insEntry.run(e.id, e.day, e.time, e.amount, e.title, e.title, e.category_id, e.note ?? null, e.created_at ?? null, e.recurring_id ?? null, e.due_day ?? null, e.outside_allowance ? 1 : 0);
         }
         const insRec = db.prepare(
-          `INSERT INTO recurring (id, title, kind, amount, cadence, anchor_day, next_day, active, category_id, note)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO recurring (id, title, kind, amount, cadence, anchor_day, next_day, active, category_id, note, outside_allowance)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         );
         for (const r of data.recurring) {
-          insRec.run(r.id, r.title, r.kind, r.amount, r.cadence, r.anchor_day, r.next_day, r.active ? 1 : 0, r.category_id, r.note ?? null);
+          insRec.run(r.id, r.title, r.kind, r.amount, r.cadence, r.anchor_day, r.next_day, r.active ? 1 : 0, r.category_id, r.note ?? null, r.outside_allowance ? 1 : 0);
         }
         if (!data.entries.some((e) => 'due_day' in e)) linkRecurringEntries(db);
         const insRate = db.prepare('INSERT INTO rates (code, per_unit, position) VALUES (?, ?, ?)');

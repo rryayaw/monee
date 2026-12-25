@@ -34,7 +34,8 @@ export function makeSummary(db, { getAccount, settings }) {
     db
       .prepare(
         `SELECT COALESCE(SUM(CASE WHEN amount > 0 THEN amount END), 0) AS earned,
-                COALESCE(-SUM(CASE WHEN amount < 0 THEN amount END), 0) AS spent
+                COALESCE(-SUM(CASE WHEN amount < 0 THEN amount END), 0) AS spent,
+                COALESCE(-SUM(CASE WHEN amount < 0 AND outside_allowance = 1 THEN amount END), 0) AS outside
            FROM entries
           WHERE deleted_at IS NULL AND day BETWEEN ? AND ?`,
       )
@@ -53,7 +54,8 @@ export function makeSummary(db, { getAccount, settings }) {
     let carried = 0;
     let p = periodFor(firstDay, startDay);
     for (let i = 0; i < 600 && p.start < current.start; i++) {
-      carried += amount - sumBetween(p.start, p.end).spent;
+      const { spent, outside } = sumBetween(p.start, p.end);
+      carried += amount - (spent - outside);
       p = periodFor(addDays(p.end, 1), startDay);
     }
     return carried;
@@ -137,19 +139,23 @@ export function makeSummary(db, { getAccount, settings }) {
     },
 
     // Spending for every day of a period, zero-filled, for the Home chart.
+    // `outside` is the part of it in bills kept out of the allowance.
     dailySpend({ start, end }) {
-      const spent = new Map(
+      const byDay = new Map(
         db
           .prepare(
-            `SELECT day, -SUM(amount) AS spent FROM entries
+            `SELECT day, -SUM(amount) AS spent, -SUM(amount * outside_allowance) AS outside FROM entries
               WHERE deleted_at IS NULL AND amount < 0 AND day BETWEEN ? AND ?
               GROUP BY day`,
           )
           .all(start, end)
-          .map((r) => [r.day, r.spent]),
+          .map((r) => [r.day, r]),
       );
       const days = [];
-      for (let d = start; d <= end; d = addDays(d, 1)) days.push({ day: d, spent: spent.get(d) ?? 0 });
+      for (let d = start; d <= end; d = addDays(d, 1)) {
+        const { spent = 0, outside = 0 } = byDay.get(d) ?? {};
+        days.push({ day: d, spent, ...(outside > 0 && { outside }) });
+      }
       return days;
     },
 
@@ -172,10 +178,12 @@ export function makeSummary(db, { getAccount, settings }) {
         firstDay: firstDay(),
         balance,
         spentMonth: month.spent,
+        // …of which bills kept out of the allowance
+        outsideMonth: month.outside,
         earnedMonth: month.earned,
         netMonth: month.earned - month.spent,
         netTotal: total,
-        allowance: allowanceFor(s, period, day, month.spent, account.openingDay, balance),
+        allowance: allowanceFor(s, period, day, month.spent - month.outside, account.openingDay, balance),
       };
     },
   };
