@@ -1132,6 +1132,14 @@ button.setting-row .setting-text {
   color: var(--muted);
 }
 
+.copy-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  border-bottom: 1px solid var(--rule);
+}
+
 .settings-foot {
   display: flex;
   align-items: baseline;

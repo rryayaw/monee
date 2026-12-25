@@ -89,6 +89,7 @@ export const api = {
   fetchLogos: () => request('POST', '/logos/fetch'),
 
   restore: (json) => request('POST', '/restore', { json }),
+  restoreCopy: (day) => request('POST', '/copies/restore', { day }),
   deleteAll: () => request('POST', '/delete-all', { confirm: 'DELETE' }),
 
   lockStatus: () => request('GET', '/lock'),
