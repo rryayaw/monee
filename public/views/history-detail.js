@@ -184,6 +184,17 @@ function periodPicker(period, total) {
   );
 }
 
+// "€40 less than by 25 Nov": this month's spending beside the month before,
+// up to the same day while this month is still going.
+function versusBefore(before, spent) {
+  if (!before) return null;
+  const thisYear = Number(store.data.today.slice(0, 4));
+  const by = before.whole ? 'the month before' : `by ${dayMonth(before.period.end, thisYear)}`;
+  const diff = spent - before.spent;
+  const words = diff === 0 ? `The same as ${by}` : `${fmt(Math.abs(diff))} ${diff > 0 ? 'more' : 'less'} spent than ${by}`;
+  return h('p', { class: 't-small muted versus' }, `${words} (${fmt(before.spent)})`);
+}
+
 function stats(s) {
   const stat = (label, value, cls) => h('div', { class: 'stat' }, h('span', { class: 't-caption muted' }, label), h('span', { class: ['stat-value', cls] }, value));
   const [spent, earned, net] = [fmt(s.spentMonth), fmt(s.earnedMonth), fmt(s.netMonth, { signed: true })];
@@ -197,14 +208,27 @@ function stats(s) {
   );
 }
 
+// Shows one category's entries, or everything again if it's already chosen.
+function pickCategory(c) {
+  const on = String(view.categoryId) === String(c.categoryId);
+  redraw(on ? { type: 'all', categoryId: '' } : { type: view.catKind, categoryId: String(c.categoryId) });
+  if (on) return;
+  const title = document.getElementById('entries-title');
+  if (title && title.getBoundingClientRect().top > window.innerHeight * 0.7) {
+    const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    title.closest('section').scrollIntoView({ block: 'start', behavior: calm ? 'auto' : 'smooth' });
+  }
+}
+
 // Bars for each category's share of spending (or earning) this month.
+// Tapping one shows its entries.
 function byCategory(data) {
   const list = data.byCategory[view.catKind];
   const shown = view.showAllCats ? list : list.slice(0, 5);
   return h(
     'section',
     { class: 'stack', 'aria-labelledby': 'by-category' },
-    sectionHeader('By category', view.catKind === 'purchase' ? 'share of spending' : 'share of income', { id: 'by-category' }),
+    sectionHeader('By category', 'tap one to see its entries', { id: 'by-category' }),
     segmented({
       label: 'Show',
       name: 'hist-cat-kind',
@@ -229,8 +253,15 @@ function byCategory(data) {
               'li',
               { class: 'cat-bar' },
               h(
-                'div',
-                { class: 'cat-bar-line' },
+                'button',
+                {
+                  type: 'button',
+                  class: 'cat-bar-line',
+                  dataset: { key: `cat-bar:${c.categoryId}` },
+                  'aria-pressed': String(String(view.categoryId) === String(c.categoryId)),
+                  title: 'Show these entries',
+                  onclick: () => pickCategory(c),
+                },
                 h('span', { class: 'cat-bar-name' }, c.name),
                 h('span', { class: ['cat-bar-amount', view.catKind === 'income' && 'money-in'] }, fmt(c.total)),
                 h('span', { class: 'cat-bar-pct t-caption muted' }, `${pct}%`),
@@ -291,7 +322,38 @@ function retryEntries() {
 let searchTimer;
 const filtersOn = () => Boolean(view.q || view.type !== 'all' || view.categoryId);
 
-function filters() {
+const clearFilters = () => {
+  clearTimeout(searchTimer);
+  redraw({ q: '', type: 'all', categoryId: '' });
+};
+
+// "12 entries in December · −€83.20", and the ways out of a filter. Search
+// covers the chosen dates only, so it says so and offers the rest.
+function matching(page, period) {
+  if (!filtersOn() || !page) return null;
+  const allTime = view.mode === 'range' && view.preset === 'all';
+  const count = page.total ? `${page.total} ${page.total === 1 ? 'entry' : 'entries'}` : 'Nothing';
+  return h(
+    'div',
+    { class: 'matching' },
+    h(
+      'p',
+      { class: 't-small', 'aria-live': 'polite' },
+      `${count} ${whenLabel(period)}`,
+      page.total > 0 && [' · ', h('strong', { class: page.net > 0 ? 'money-in' : null }, fmt(page.net, { signed: page.net > 0 }))],
+    ),
+    view.q && !allTime && h('button', { type: 'button', class: 'link-btn', onclick: () => redraw({ mode: 'range', preset: 'all' }) }, 'Search all time'),
+    h('button', { type: 'button', class: 'link-btn', onclick: clearFilters }, 'Clear filters'),
+  );
+}
+
+// "in December" for a calendar month, "in all time", or "in these dates"
+function whenLabel(period) {
+  if (view.mode === 'range') return view.preset === 'all' ? 'in all time' : 'in these dates';
+  return startDay() === 1 ? `in ${monthYear(period.start).split(' ')[0]}` : 'in this month';
+}
+
+function filters(period) {
   const setFilter = (patch) => {
     Object.assign(view, patch, { pages: 1 });
     store.setUi({});
@@ -314,7 +376,7 @@ function filters() {
         id: 'hist-search',
         type: 'search',
         class: 'search-input',
-        placeholder: 'Search entries',
+        placeholder: `Search ${whenLabel(period)}`,
         value: view.q,
         oninput: (e) => {
           clearTimeout(searchTimer);
@@ -367,7 +429,8 @@ function entriesList(period) {
     'section',
     { class: 'stack', 'aria-labelledby': 'entries-title' },
     sectionHeader('Entries', 'newest first', { id: 'entries-title' }),
-    filters(),
+    filters(period),
+    matching(page, period),
     groups.length
       ? groups.map((g) => {
           const net = page.dayTotals[g.day] ?? 0;
@@ -390,7 +453,7 @@ function entriesList(period) {
           );
         })
       : !slot.loading && !slot.error && filtersOn()
-        ? h('p', { class: 'empty' }, h('strong', null, 'Nothing matches'), 'Try other words, or clear the filters.')
+        ? h('p', { class: 'empty' }, h('strong', null, 'Nothing matches'), view.q && !(view.mode === 'range' && view.preset === 'all') ? 'Search only looks at the dates chosen above.' : 'Try other words, or clear the filters.')
         : !slot.loading &&
           !slot.error &&
           h(
@@ -429,9 +492,13 @@ function entriesList(period) {
           {
             type: 'button',
             class: 'btn btn-text',
-            onclick: () => downloadWithPassword('/api/export.csv', 'Enter your password to export every entry.'),
+            onclick: () =>
+              downloadWithPassword(
+                api.exportHref({ start: period.start, end: period.end, q: view.q, type: view.type, categoryId: view.categoryId }),
+                'Enter your password to export these entries.',
+              ),
           },
-          'Export CSV',
+          page.total === 1 ? 'Export this entry' : `Export these ${page.total}`,
         ),
       ),
   );
@@ -458,7 +525,7 @@ export function renderHistoryDetail({ onBack }) {
           'div',
           { class: 'history-summary' },
           periodPicker(period, filtersOn() ? undefined : entriesData(period).value?.total),
-          stats(data.summary),
+          h('div', { class: 'stack tight' }, stats(data.summary), view.mode === 'month' && versusBefore(data.before, data.summary.spentMonth)),
         ),
         byCategory(data),
       ),
