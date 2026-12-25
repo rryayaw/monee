@@ -1,9 +1,9 @@
 import { h, icon } from '../ui/dom.js';
 import { store } from '../store.js';
-import { ledgerCurrency, fmt, load } from './common.js';
+import { ledgerCurrency, fmt, load, numbersHidden, MASK } from './common.js';
 import { spendChart } from '../ui/chart.js';
 import { api } from '../api.js';
-import { money, dayMonth, convert } from '../format.js';
+import { money, dayMonth, convert, amountWidth } from '../format.js';
 import { sectionHeader } from '../ui/rows.js';
 import { startLog, startRecurring } from './log.js';
 import { openRecurringSheet } from './recurring-sheet.js';
@@ -15,15 +15,10 @@ import { openHomeNumbersSheet } from './home-numbers-sheet.js';
 
 export { METRICS, metricValue };
 
-// With "Hide balance" on, Home's numbers stay hidden until the eye button
-// shows them. Shown only until monee is opened or unlocked again.
-const isHidden = () => Boolean(store.data.settings.hideBalance) && !store.ui.balanceShown;
-const MASK = '••••••';
-
 // Big number: the symbol small and grey, the number large and light.
 function bigValue(id, s) {
   const currency = ledgerCurrency();
-  if (isHidden()) {
+  if (numbersHidden()) {
     return h(
       'p',
       { class: 'big-value' },
@@ -40,7 +35,11 @@ function bigValue(id, s) {
   const suffix = numberFormat === 'suffix';
   return h(
     'p',
-    { class: ['big-value', SIGNED.has(id) && value > 0 && 'money-in'] },
+    {
+      class: ['big-value', SIGNED.has(id) && value > 0 && 'money-in'],
+      // the symbol is drawn at under half the number's size
+      style: { '--ems': amountWidth(number) + amountWidth(currency.symbol) * 0.45 + 0.1 },
+    },
     !suffix && h('span', { class: 'big-symbol', 'aria-hidden': 'true' }, currency.symbol),
     h('span', { class: 't-display' }, number),
     suffix && h('span', { class: 'big-symbol', 'aria-hidden': 'true' }, ` ${currency.symbol}`),
@@ -54,7 +53,7 @@ function convertedLine(id, s) {
   const code = rates.showConverted;
   const rate = rates.rates.find((r) => r.code === code);
   const value = metricValue(id, s);
-  if (!rate || value === null || isHidden()) return null;
+  if (!rate || value === null || numbersHidden()) return null;
   const target = currencies.find((c) => c.code === code);
   const amount = convert(value, ledgerCurrency().digits, target.digits, rate.perUnit);
   return h(
@@ -68,7 +67,7 @@ function convertedLine(id, s) {
 // Shows or hides Home's numbers. Only there while "Hide balance" is on.
 function eyeButton() {
   if (!store.data.settings.hideBalance) return null;
-  const hidden = isHidden();
+  const hidden = numbersHidden();
   const label = hidden ? 'Show your numbers' : 'Hide your numbers';
   return h(
     'button',
@@ -107,14 +106,22 @@ function bigBlock(id, s) {
   return [
     bigValue(id, s),
     convertedLine(id, s),
-    h('p', { class: 't-small muted' }, isHidden() ? 'Hidden. Tap the eye to show.' : caption(id, s)),
+    h('p', { class: 't-small muted' }, numbersHidden() ? 'Hidden. Tap the eye to show.' : caption(id, s)),
   ];
 }
+
+const smallText = (id, s) => {
+  const v = metricValue(id, s);
+  return v === null ? '—' : fmt(v, { signed: SIGNED.has(id) && v !== 0 });
+};
+
+// The widest of several numbers, so they all shrink to the same size.
+const widest = (list, s) => ({ '--ems': Math.max(...list.map((id) => amountWidth(smallText(id, s)))) });
 
 // A smaller number: its label and value, for Spotlight and Tiles.
 function smallNumber(id, s, size) {
   const v = metricValue(id, s);
-  if (isHidden()) {
+  if (numbersHidden()) {
     return h(
       'div',
       { class: ['num', `num-${size}`] },
@@ -128,7 +135,7 @@ function smallNumber(id, s, size) {
     'div',
     { class: ['num', `num-${size}`] },
     h('span', { class: 't-caption muted num-label' }, metricLabel(id)),
-    h('span', { class: ['num-value', positive && 'money-in', v === null && 'muted'] }, v === null ? '—' : fmt(v, { signed: SIGNED.has(id) && v !== 0 })),
+    h('span', { class: ['num-value', positive && 'money-in', v === null && 'muted'] }, smallText(id, s)),
     size === 'tile' && h('span', { class: 't-caption muted num-caption' }, caption(id, s)),
   );
 }
@@ -270,14 +277,14 @@ function numbers(s) {
         { class: 'big' },
         numbersChip(metricLabel(main)),
         bigBlock(main, s),
-        h('div', { class: 'num-row' }, rest.map((id) => smallNumber(id, s, 'small'))),
+        h('div', { class: ['num-row', rest.length % 3 === 1 && rest.length > 1 && 'by-two'], style: widest(rest, s) }, rest.map((id) => smallNumber(id, s, 'small'))),
       );
     case 'tiles':
       return h(
         'div',
         { class: 'big' },
         numbersChip('Your numbers'),
-        h('div', { class: 'num-tiles' }, list.map((id) => smallNumber(id, s, 'tile'))),
+        h('div', { class: 'num-tiles', style: widest(list, s) }, list.map((id) => smallNumber(id, s, 'tile'))),
       );
     default:
       return h('div', { class: 'big' }, numbersChip(metricLabel(main)), bigBlock(main, s));

@@ -2,7 +2,7 @@ import { h } from '../ui/dom.js';
 import { button } from '../ui/controls.js';
 import { openSheet } from '../ui/sheet.js';
 import { store } from '../store.js';
-import { fmt } from './common.js';
+import { fmt, numbersHidden, MASK } from './common.js';
 import { saveSetting } from './settings.js';
 import { METRICS, METRIC_HELP, SIGNED, metricValue, metricLabel, homeMetrics } from './metrics.js';
 
@@ -63,10 +63,12 @@ export function openHomeNumbersSheet() {
 
   const sheet = openSheet({
     title: 'Home numbers',
-    subtitle: 'Choose a layout and the numbers to show. Today’s figures shown for each.',
+    subtitle: 'Choose a layout and the numbers to show.',
     width: 520,
+    focusField: false,
     render: () => {
       const s = store.data.summary;
+      const hidden = numbersHidden();
       return [
         h(
           'div',
@@ -128,8 +130,8 @@ export function openHomeNumbersSheet() {
                   ? h('button', { type: 'button', class: 'link-btn', onclick: () => makeMain(m.id) }, 'Make main')
                   : h(
                       'span',
-                      { class: ['radio-value', (m.id === 'earned_month' || (signed && v > 0)) && 'money-in'] },
-                      v === null ? 'off' : fmt(v, { signed: signed && v !== 0 }),
+                      { class: ['radio-value', !hidden && (m.id === 'earned_month' || (signed && v > 0)) && 'money-in'] },
+                      v === null ? 'off' : hidden ? [h('span', { class: 'masked', 'aria-hidden': 'true' }, MASK), h('span', { class: 'visually-hidden' }, 'Hidden')] : fmt(v, { signed: signed && v !== 0 }),
                     ),
               );
             }),

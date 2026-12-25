@@ -2,7 +2,7 @@ import { h, icon } from '../ui/dom.js';
 import { ICONS } from '../ui/icons.js';
 import { store } from '../store.js';
 import { api } from '../api.js';
-import { monthYear, dayMonth, shortDate } from '../format.js';
+import { monthYear, dayMonth, shortDate, amountWidth } from '../format.js';
 import { fmt, load, forget, ledgerCurrency } from './common.js';
 import { segmented, button, chips, field } from '../ui/controls.js';
 import { sectionHeader, entryRow, entryMeta } from '../ui/rows.js';
@@ -186,12 +186,14 @@ function periodPicker(period, total) {
 
 function stats(s) {
   const stat = (label, value, cls) => h('div', { class: 'stat' }, h('span', { class: 't-caption muted' }, label), h('span', { class: ['stat-value', cls] }, value));
+  const [spent, earned, net] = [fmt(s.spentMonth), fmt(s.earnedMonth), fmt(s.netMonth, { signed: true })];
   return h(
     'div',
-    { class: 'stats' },
-    stat('Spent', fmt(s.spentMonth)),
-    stat('Earned', fmt(s.earnedMonth), s.earnedMonth > 0 && 'money-in'),
-    stat('Net', fmt(s.netMonth, { signed: true }), s.netMonth > 0 && 'money-in'),
+    // the three shrink together until the widest fits
+    { class: 'stats', style: { '--ems': Math.max(...[spent, earned, net].map(amountWidth)) } },
+    stat('Spent', spent),
+    stat('Earned', earned, s.earnedMonth > 0 && 'money-in'),
+    stat('Net', net, s.netMonth > 0 && 'money-in'),
   );
 }
 

@@ -175,7 +175,7 @@ export function openEntrySheet(entry) {
       h(
         'div',
         { class: 'sheet-footer' },
-        button({ label: 'Delete entry', kind: 'text', class: 'push', onClick: () => deleteEntry(entry, sheet) }),
+        button({ label: 'Delete', 'aria-label': 'Delete entry', kind: 'text', class: 'push', onClick: () => deleteEntry(entry, sheet) }),
         button({ label: 'Cancel', onClick: () => sheet.close() }),
         button({ label: 'Save changes', kind: 'primary', onClick: save }),
       ),
