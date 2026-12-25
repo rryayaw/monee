@@ -118,5 +118,8 @@ server.listen(port, '127.0.0.1', () => {
     console.warn('Warning: monee can be reached from other devices, but no app password is set. Set one in Settings → Security.');
   }
   console.log('Press Ctrl+C to stop.');
+  // A copy of the ledger each day, also when monee keeps running for days.
+  if (!ledger.copies.save()) console.warn(`Warning: today’s copy of your ledger couldn’t be saved in ${join(dir, 'backups')}.`);
+  setInterval(() => ledger.copies.save(), 60 * 60_000).unref();
   openBrowser(url);
 });

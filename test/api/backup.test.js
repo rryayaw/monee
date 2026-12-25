@@ -77,3 +77,26 @@ test('a backup of a very large ledger can be restored', async () => {
     await api.close();
   }
 });
+
+test('daily copies are listed, restored by day, and removed by delete all', async () => {
+  const api = await startApi();
+  try {
+    await api.post('/api/setup', { currency: 'USD', opening: '1000' });
+    api.ledger.copies.save('2026-02-01');
+    const { json: state } = await api.get('/api/state');
+    assert.deepEqual(state.copies, { days: ['2026-02-01'], failed: false });
+    await api.post('/api/entries', { kind: 'purchase', amount: '4.50', title: 'Coffee', day: state.today });
+
+    assert.equal((await api.post('/api/copies/restore', { day: '2026-02-02' })).status, 422);
+    assert.equal((await api.post('/api/copies/restore', {})).status, 422);
+    const { status, json } = await api.post('/api/copies/restore', { day: '2026-02-01' });
+    assert.equal(status, 200);
+    assert.equal(json.restored.entries, 0);
+    assert.equal(json.state.summary.balance, 100000);
+
+    await api.post('/api/delete-all', { confirm: 'DELETE' });
+    assert.deepEqual(api.ledger.copies.status().days, []);
+  } finally {
+    await api.close();
+  }
+});

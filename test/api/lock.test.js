@@ -290,6 +290,7 @@ test('downloads, restore and delete-all need the password from the last 5 minute
       ['GET', '/api/backup'],
       ['GET', '/api/export.csv'],
       ['POST', '/api/restore', { json: backupJson }],
+      ['POST', '/api/copies/restore', { day: '2026-02-01' }],
       ['POST', '/api/delete-all', { confirm: 'DELETE' }],
     ]) {
       const res = await api.request(method, path, body, { Cookie: me.cookie });
