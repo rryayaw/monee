@@ -9,6 +9,7 @@ test('before setup, state says not ready and lists currencies', async () => {
     assert.equal(status, 200);
     assert.equal(json.ready, false);
     assert.ok(json.currencies.some((c) => c.code === 'USD'));
+    assert.match(json.version, /^\d+\.\d+\.\d+/);
     assert.match(json.today, /^\d{4}-\d{2}-\d{2}$/);
   } finally {
     await api.close();

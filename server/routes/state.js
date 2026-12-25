@@ -1,12 +1,15 @@
+import { readFileSync } from 'node:fs';
 import { route } from '../api.js';
 import { today } from '../../ledger.js';
 import { CURRENCIES } from '../../ledger/currencies.js';
+
+const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
 
 // Everything the app needs to draw its first screen in one request.
 // Before setup, only the currency list (for first launch) is filled in.
 export function appState(ledger) {
   const account = ledger.account.get();
-  const base = { today: today(), currencies: CURRENCIES, lock: ledger.lock.status() };
+  const base = { version, today: today(), currencies: CURRENCIES, lock: ledger.lock.status() };
   if (!account) return { ...base, ready: false };
   return {
     ...base,

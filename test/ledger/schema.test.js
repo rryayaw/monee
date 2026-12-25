@@ -41,7 +41,7 @@ test('a ledger from a newer Monee is refused instead of damaged', () => {
     const db = new DatabaseSync(join(dir, 'ledger.db'));
     db.exec(`PRAGMA user_version = ${SCHEMA_VERSION + 1}`);
     db.close();
-    assert.throws(() => openLedger(dir), /newer version of Monee/);
+    assert.throws(() => openLedger(dir), /newer version of monee/);
   } finally {
     cleanup();
   }

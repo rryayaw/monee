@@ -85,7 +85,7 @@ ROWS.display.push(
           id: 'set-expanded',
           label: 'Open in full page',
           checked: store.data.settings.startExpanded,
-          onChange: (on) => saveSetting({ startExpanded: on }, on ? 'Monee will open in full page' : 'Monee will open compact'),
+          onChange: (on) => saveSetting({ startExpanded: on }, on ? 'monee will open in full page' : 'monee will open compact'),
         }),
       })),
     { order: 20 },
@@ -120,19 +120,14 @@ const GROUPS = [
   ['money', 'Money', 'The basics every number depends on.'],
   ['display', 'Display', 'What you see when monee opens.'],
   ['security', 'Security', 'An optional password, and opening monee on your phone.'],
-  ['data', 'Data', 'Everything stays on this device. Keep a backup somewhere safe.'],
+  ['data', 'Data', 'Everything stays on this device. Backups aren’t encrypted, so keep them somewhere private.'],
 ];
 
 export function renderSettings() {
   return h(
     'div',
     { class: 'view view-settings' },
-    h(
-      'div',
-      { class: 'page-head' },
-      h('h1', { class: 't-page-title' }, 'Settings'),
-      h('p', { class: 't-small muted' }, 'Changes save automatically on this device.'),
-    ),
+    h('h1', { class: 't-page-title' }, 'Settings'),
     h(
       'div',
       { class: 'settings-groups' },
@@ -141,7 +136,7 @@ export function renderSettings() {
         return rows.length > 0 && group(title, description, rows, `set-${name}`);
       }),
     ),
-    h('p', { class: 'settings-foot t-caption muted' }, wordmark(), ' 2.2 · local ledger'),
+    h('p', { class: 'settings-foot t-caption muted' }, wordmark(), ` ${store.data.version} · local ledger`),
   );
 }
 
