@@ -56,6 +56,7 @@ route('GET', '/history', ({ ledger, query }) => {
     q: query.get('q') ?? '',
     type: query.get('type') || 'all',
     categoryId: query.get('categoryId') || null,
+    hideRecurring: query.get('hideRecurring') === '1',
     limit: query.has('limit') ? Number(query.get('limit')) : 20,
     offset: query.has('offset') ? Number(query.get('offset')) : 0,
   });

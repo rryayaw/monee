@@ -11,8 +11,9 @@ const likePattern = (q) => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 export function makeHistory(db) {
   return {
     // Entries in a date range, newest first, with optional search and filters.
+    // `hideRecurring` leaves out purchases that came from a recurring item.
     // Returns one page plus the total count and per-day totals for the range.
-    list({ start, end, q = '', type = 'all', categoryId = null, limit = 20, offset = 0 } = {}) {
+    list({ start, end, q = '', type = 'all', categoryId = null, hideRecurring = false, limit = 20, offset = 0 } = {}) {
       const fields = {};
       if (!isValidDay(start)) fields.start = 'Enter a valid start date.';
       if (!isValidDay(end)) fields.end = 'Enter a valid end date.';
@@ -29,6 +30,7 @@ export function makeHistory(db) {
       const args = [start, end];
       if (type === 'purchase') where.push('e.amount < 0');
       if (type === 'income') where.push('e.amount > 0');
+      if (hideRecurring) where.push('(e.amount > 0 OR e.due_day IS NULL)');
       if (category) {
         where.push('e.category_id = ?');
         args.push(category);
@@ -47,7 +49,7 @@ export function makeHistory(db) {
       const rows = db
         .prepare(
           `SELECT e.id, e.day, e.time, e.amount, e.title, e.note, e.category_id, e.created_at,
-                  c.name AS category_name
+                  e.due_day, c.name AS category_name
              ${from}
             ORDER BY e.day DESC, COALESCE(e.time, '') DESC, e.id DESC
             LIMIT ? OFFSET ?`,
