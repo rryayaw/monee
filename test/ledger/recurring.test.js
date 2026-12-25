@@ -140,3 +140,21 @@ test('removing a category moves recurring items to Other', () => {
     cleanup();
   }
 });
+
+test('putting a due date back keeps the day of the month it was anchored to', () => {
+  const { ledger, cleanup } = setUp();
+  try {
+    const item = rent(ledger, { nextDay: '2026-01-31' });
+    const feb = ledger.recurring.skip(item.id);
+    assert.equal(feb.nextDay, '2026-02-28');
+    ledger.recurring.skip(item.id);
+    const body = { ...feb, amount: '900' };
+    assert.equal(ledger.recurring.update(item.id, body).anchorDay, 31, 'undo restores the 31st');
+    assert.equal(ledger.recurring.skip(item.id).nextDay, '2026-03-31');
+    // An anchor that doesn't fit the date is ignored.
+    assert.equal(ledger.recurring.update(item.id, { ...body, nextDay: '2026-04-10' }).anchorDay, 10);
+    assert.equal(ledger.recurring.update(item.id, { ...body, nextDay: '2026-04-30', anchorDay: 99 }).anchorDay, 30);
+  } finally {
+    cleanup();
+  }
+});

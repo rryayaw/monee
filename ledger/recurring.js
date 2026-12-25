@@ -1,6 +1,6 @@
 import { InputError, failFields, parsePositiveId } from './errors.js';
 import { parseMinor } from './money.js';
-import { CADENCES, CADENCE_HINT, advanceRecurringDate, isValidDay, today } from './dates.js';
+import { CADENCES, CADENCE_HINT, advanceRecurringDate, daysInMonth, isValidDay, today } from './dates.js';
 
 const MAX_TITLE = 60;
 const MAX_NOTE = 200;
@@ -131,8 +131,14 @@ export function makeRecurring(db, { categories, entries, getAccount }) {
       const account = requireAccount();
       const existing = requireItem(id);
       const v = clean(input, account.currency);
-      // A new due date also becomes the new anchor day for month-based cadences.
-      const anchor = v.nextDay !== existing.nextDay ? Number(v.nextDay.slice(8, 10)) : existing.anchorDay;
+      // A new due date also becomes the new anchor day for month-based cadences,
+      // unless the caller says which day it's anchored to and that fits the date.
+      // Undo needs this: a bill due on the 31st falls on 28 February, and putting
+      // that date back must not turn it into a bill due on the 28th.
+      const [y, m, d] = v.nextDay.split('-').map(Number);
+      const given = Number(input?.anchorDay);
+      const fits = Number.isInteger(given) && given >= 1 && given <= 31 && Math.min(given, daysInMonth(y, m)) === d;
+      const anchor = v.nextDay === existing.nextDay ? existing.anchorDay : fits ? given : d;
       db.prepare(
         `UPDATE recurring
             SET title = ?, kind = ?, amount = ?, cadence = ?, anchor_day = ?, next_day = ?, category_id = ?, note = ?
