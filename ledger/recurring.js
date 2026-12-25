@@ -172,16 +172,31 @@ export function makeRecurring(db, { categories, entries, getAccount }) {
     },
 
     // Only now does the money count: log a real entry and move to the next due date.
-    confirm(id) {
+    // `amount` and `day` change just this one, for a bill that varies or was
+    // paid on another day. The item itself keeps its usual amount.
+    confirm(id, { amount, day: paidOn } = {}) {
       const account = requireAccount();
+      const fields = {};
+      let paid = null;
+      if (amount !== undefined) {
+        const parsed = parseMinor(amount, account.currency);
+        if (parsed.error) fields.amount = parsed.error;
+        else if (parsed.value <= 0) fields.amount = 'Enter an amount greater than zero.';
+        paid = parsed.value;
+      }
+      if (paidOn !== undefined) {
+        if (!isValidDay(paidOn)) fields.day = 'Enter a valid date.';
+        else if (paidOn > today()) fields.day = 'Choose a date no later than today.';
+      }
+      if (Object.keys(fields).length > 0) failFields(fields);
       db.exec('BEGIN IMMEDIATE');
       try {
         const item = requireItem(id);
         if (!item.active) throw new InputError('Resume this item before confirming it.');
         const todayIso = today();
-        const day = item.nextDay <= todayIso ? item.nextDay : todayIso;
+        const day = paidOn ?? (item.nextDay <= todayIso ? item.nextDay : todayIso);
         const nextDay = advanceRecurringDate(item.nextDay, item.cadence, item.anchorDay);
-        const signed = item.kind === 'purchase' ? -item.amount : item.amount;
+        const signed = (item.kind === 'purchase' ? -1 : 1) * (paid ?? item.amount);
         const res = db
           .prepare(
             `INSERT INTO entries (day, amount, title, category, category_id, note, created_at, recurring_id, due_day)
