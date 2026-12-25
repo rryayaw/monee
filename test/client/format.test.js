@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { money, convert, toAmountText, plainAmount, editText, shortDate, dayMonth, monthYear } from '../../public/format.js';
+import { money, convert, toAmountText, plainAmount, editText, amountWidth, shortDate, dayMonth, monthYear } from '../../public/format.js';
 
 const USD = { code: 'USD', symbol: '$', digits: 2 };
 const JPY = { code: 'JPY', symbol: '¥', digits: 0 };
@@ -75,4 +75,10 @@ test('dates read like the designs', () => {
   assert.equal(dayMonth('2026-12-01', 2026), '1 Dec');
   assert.equal(dayMonth('2027-01-15', 2026), '15 Jan 2027');
   assert.equal(monthYear('2026-11-01'), 'November 2026');
+});
+
+test('amount width grows with the digits, less for marks', () => {
+  assert.ok(amountWidth('21.020.000') > amountWidth('1,404.81'));
+  assert.ok(amountWidth('1,404') < amountWidth('14045'));
+  assert.equal(amountWidth(''), 0);
 });

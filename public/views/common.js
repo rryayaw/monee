@@ -25,6 +25,11 @@ export function amountForApi(text) {
   return toAmountText(text, store.data.settings.numberFormat, digits) ?? String(text ?? '');
 }
 
+// With "Hide balance" on, Home's numbers stay hidden until the eye button
+// shows them. Shown only until monee is opened or unlocked again.
+export const numbersHidden = () => Boolean(store.data.settings.hideBalance) && !store.ui.balanceShown;
+export const MASK = '••••••';
+
 export const categoryOptions = (kind) =>
   store.data.categories[kind].map((c) => ({ value: c.id, label: c.name }));
 
@@ -61,6 +66,9 @@ export function load(slot, key, fetcher) {
   }
   return entry;
 }
+
+// Drops everything loaded, when the ledger on screen is locked or replaced.
+export const forgetAll = () => cache.clear();
 
 // Drops a loaded value, so the next `load` asks again (after an error).
 export const forget = (slot) => cache.delete(slot);

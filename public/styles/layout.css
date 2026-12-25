@@ -38,6 +38,10 @@
   white-space: nowrap;
 }
 
+.tab:last-child {
+  margin-right: 0;
+}
+
 .tab:hover {
   color: var(--ink);
 }
@@ -192,6 +196,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+  container-type: inline-size;
 }
 
 .big-value {
@@ -199,12 +204,22 @@
   align-items: baseline;
   gap: 4px;
   color: var(--ink);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+}
+
+/* Large amounts shrink until they fit on one line. --ems is about how wide
+   the text is (amountWidth in format.js). */
+.big-value .t-display {
+  font-size: min(68px, calc(100cqw / var(--ems, 1)));
 }
 
 .big-symbol {
   font: 300 30px / 1 var(--font);
   color: var(--muted);
+}
+
+.view-home .big-symbol {
+  font-size: min(30px, calc(44cqw / var(--ems, 1)));
 }
 
 .big-value.money-in .big-symbol {
@@ -277,12 +292,12 @@
   flex-direction: column;
   gap: 3px;
   min-width: 0;
+  container-type: inline-size;
 }
 
+/* Never cut off: the numbers in a row shrink together to fit the widest */
 .num-value {
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   color: var(--ink);
 }
 
@@ -292,15 +307,21 @@
 
 .num-row {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px 10px;
   margin-top: 8px;
   padding-top: 14px;
   border-top: 1px solid var(--rule);
 }
 
+/* Four in twos rather than three and one */
+.num-row.by-two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .num-small .num-value {
   font: 500 17px / 1.25 var(--font);
+  font-size: min(17px, calc(100cqw / var(--ems, 1)));
   letter-spacing: -0.01em;
 }
 
@@ -319,6 +340,7 @@
 
 .num-tile .num-value {
   font: 300 26px / 1.15 var(--font);
+  font-size: min(26px, calc(100cqw / var(--ems, 1)));
   letter-spacing: -0.02em;
 }
 
@@ -332,12 +354,6 @@
 /* One number on its own row when there's an odd one out */
 .num-tiles > .num-tile:last-child:nth-child(odd) {
   grid-column: 1 / -1;
-}
-
-@media (max-width: 420px) {
-  .num-tile .num-value {
-    font-size: 20px;
-  }
 }
 
 /* Swipe: one number per slide, snapped by the browser's own scrolling */
@@ -421,7 +437,7 @@
 /* Layout picker cards (Home numbers sheet) */
 .layout-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -543,6 +559,10 @@
   border-radius: 4px;
   font: var(--axis);
   color: var(--muted);
+}
+
+.t-label .badge {
+  margin-left: 6px;
 }
 
 .chart-figure {
@@ -740,23 +760,21 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
+  container-type: inline-size;
 }
 
 .stat-value {
   font: 500 20px / 1.2 var(--font);
+  font-size: min(20px, calc(100cqw / var(--ems, 1)));
   letter-spacing: -0.01em;
   white-space: nowrap;
 }
 
-/* Keep "Rp 1,045,000" on one line in three phone-width columns */
 @media (max-width: 480px) {
   .stats {
     gap: 8px;
     padding: 12px;
-  }
-
-  .stat-value {
-    font-size: 15px;
   }
 }
 

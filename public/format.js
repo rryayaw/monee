@@ -117,3 +117,8 @@ export function toAmountText(input, numberFormat = 'us', digits = 2) {
   if (!/^\d+$/.test(whole) || !/^\d*$/.test(fraction) || fraction.length > digits) return null;
   return `${sign}${whole}${digits ? `.${fraction.padEnd(digits, '0')}` : ''}`;
 }
+
+// Roughly how wide an amount is, in ems, a little on the wide side. CSS uses
+// it to shrink large amounts until they fit on one line (see --ems).
+export const amountWidth = (text) =>
+  [...String(text)].reduce((w, c) => w + (/[.,\s]/.test(c) ? 0.28 : /[A-Za-z]/.test(c) ? 0.72 : 0.64), 0);

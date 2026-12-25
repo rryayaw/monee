@@ -337,6 +337,11 @@
   letter-spacing: -0.02em;
 }
 
+.sheet-title:focus {
+  outline: none;
+  box-shadow: none;
+}
+
 .sheet-subtitle {
   font: var(--small);
   color: var(--muted);
@@ -353,7 +358,21 @@
   align-items: center;
   gap: 10px;
   justify-content: flex-end;
-  padding-top: 4px;
+  /* stays in view while a long sheet scrolls; the negative margin is the sheet's padding */
+  position: sticky;
+  bottom: -25px;
+  z-index: 1;
+  margin-bottom: -25px;
+  padding: 4px 0 25px;
+  background: var(--surface);
+}
+
+.sheet-footer::before {
+  content: '';
+  position: absolute;
+  inset: -20px 0 100%;
+  background: linear-gradient(transparent, var(--surface));
+  pointer-events: none;
 }
 
 .sheet-footer .push {
@@ -512,6 +531,8 @@
 }
 
 .recurring-item .row {
+  flex: 1;
+  min-width: 0;
   border-bottom: 0;
 }
 

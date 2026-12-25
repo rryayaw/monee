@@ -323,8 +323,8 @@ async function finish({ password } = {}) {
       ...(password ? { password } : {}),
     });
     if (password) noteConfirmed();
-    draft.password = '';
-    draft.confirm = '';
+    // start from the first step if everything is deleted later
+    Object.assign(draft, { step: 1, query: '', opening: '', allowance: '', password: '', confirm: '' });
     location.hash = '#home';
     store.setUi({ tab: 'home', expanded: false });
     store.setData(state);
