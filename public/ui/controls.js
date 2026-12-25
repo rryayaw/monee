@@ -109,11 +109,11 @@ function arrowKeys(options, value, onChange) {
     e.preventDefault();
     const i = Math.max(0, options.findIndex((o) => o.value === value));
     const next = options[(i + step + options.length) % options.length];
+    const { id } = e.currentTarget; // gone from the event by the next frame
     onChange(next.value);
     // focus follows the choice once the view has redrawn
     requestAnimationFrame(() => {
-      const group = e.currentTarget?.id ? document.getElementById(e.currentTarget.id) : null;
-      (group ?? document).querySelector('[role="radio"][aria-checked="true"]')?.focus();
+      document.getElementById(id)?.querySelector('[role="radio"][aria-checked="true"]')?.focus();
     });
   };
 }
