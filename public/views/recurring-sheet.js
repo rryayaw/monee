@@ -1,11 +1,11 @@
 import { h } from '../ui/dom.js';
-import { segmented, chips, field, button } from '../ui/controls.js';
+import { segmented, chips, field, button, toggle } from '../ui/controls.js';
 import { amountField } from '../ui/amount.js';
 import { openSheet, confirmSheet } from '../ui/sheet.js';
 import { toast } from '../ui/toast.js';
 import { api } from '../api.js';
 import { store } from '../store.js';
-import { ledgerCurrency, amountForApi, amountInputText, categoryOptions } from './common.js';
+import { ledgerCurrency, amountForApi, amountInputText, categoryOptions, entriesChanged } from './common.js';
 
 export const CADENCES = [
   { value: 'weekly', label: 'Weekly' },
@@ -122,6 +122,27 @@ export function recurringFields({ draft, errors, update, symbol, digits, prefix 
         draft.note = v;
       },
     }),
+    draft.kind === 'purchase' &&
+      (store.data.settings.allowance || draft.outsideAllowance) &&
+      h(
+        'div',
+        { class: 'setting-line' },
+        h(
+          'label',
+          { class: 'setting-text', for: `${prefix}-outside` },
+          h('span', { class: 't-label' }, 'Keep out of allowance'),
+          h('span', { class: 't-caption muted' }, 'Counts as spent, but doesn’t use up your monthly allowance'),
+        ),
+        toggle({
+          id: `${prefix}-outside`,
+          label: 'Keep out of allowance',
+          checked: draft.outsideAllowance,
+          onChange: (on) => {
+            draft.outsideAllowance = on;
+            update();
+          },
+        }),
+      ),
   ];
 }
 
@@ -139,6 +160,7 @@ export function openRecurringSheet(item = null, prefill = {}, { onDone } = {}) {
         cadence: item.cadence,
         nextDay: item.nextDay,
         note: item.note ?? '',
+        outsideAllowance: item.outsideAllowance,
       }
     : {
         kind: 'purchase',
@@ -148,6 +170,7 @@ export function openRecurringSheet(item = null, prefill = {}, { onDone } = {}) {
         cadence: 'monthly',
         nextDay: nextMonth(store.data.today),
         note: '',
+        outsideAllowance: false,
         ...prefill,
       };
   let errors = {};
@@ -155,7 +178,9 @@ export function openRecurringSheet(item = null, prefill = {}, { onDone } = {}) {
 
   let added = null;
   const done = (res, message) => {
-    store.patch({ recurring: res.recurring });
+    // the summary comes with an edit: this month's allowance may have changed
+    if (res.summary) entriesChanged({ recurring: res.recurring, summary: res.summary });
+    else store.patch({ recurring: res.recurring });
     if (!editing) added = res.item;
     sheet.close();
     if (!onDone) toast(message);

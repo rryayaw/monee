@@ -75,3 +75,27 @@ test('recurring items accept the quarterly cadence', () => {
     cleanup();
   }
 });
+
+test('an older ledger gains bills outside the allowance, with everything still counted', () => {
+  const { dir, cleanup } = tempDir();
+  try {
+    const first = openLedger(dir);
+    first.account.setup({ currency: 'USD', opening: '1000' });
+    first.settings.update({ allowance: '500' });
+    const bill = first.recurring.create({ kind: 'purchase', title: 'Rent', amount: '300', cadence: 'monthly', nextDay: '2026-01-05' });
+    first.recurring.confirm(bill.id, { day: '2026-01-05' });
+    first.close();
+    const db = new DatabaseSync(join(dir, 'ledger.db'));
+    db.exec('ALTER TABLE entries DROP COLUMN outside_allowance; ALTER TABLE recurring DROP COLUMN outside_allowance; PRAGMA user_version = 15');
+    db.close();
+
+    const ledger = openLedger(dir);
+    const s = ledger.summary.get({ day: '2026-01-10' });
+    assert.deepEqual([s.balance, s.spentMonth, s.outsideMonth, s.allowance.spent], [70000, 30000, 0, 30000]);
+    assert.equal(ledger.recurring.get(bill.id).outsideAllowance, false);
+    ledger.close();
+    assert.equal(userVersion(dir), SCHEMA_VERSION);
+  } finally {
+    cleanup();
+  }
+});

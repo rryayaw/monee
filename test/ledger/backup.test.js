@@ -167,6 +167,35 @@ test('hiding Home numbers is kept in backups; older backups hide them', () => {
   }
 });
 
+test('backups keep bills out of the allowance; older backups count everything', () => {
+  const a = filled();
+  const b = tempLedger();
+  try {
+    const [rent] = a.ledger.recurring.list();
+    a.ledger.recurring.update(rent.id, { ...rent, amount: String(rent.amount / 100), outsideAllowance: true });
+    a.ledger.recurring.confirm(rent.id);
+    const backup = a.ledger.backup.export();
+    const flags = (data) => [data.recurring[0].outside_allowance, data.entries.map((e) => e.outside_allowance)];
+    assert.deepEqual(flags(backup), [true, [false, false, true]]);
+    b.ledger.backup.restore(JSON.stringify(backup));
+    assert.deepEqual(flags(b.ledger.backup.export()), flags(backup));
+
+    const old = structuredClone(backup);
+    for (const x of [...old.entries, ...old.recurring]) delete x.outside_allowance;
+    b.ledger.backup.restore(JSON.stringify(old));
+    assert.deepEqual(flags(b.ledger.backup.export()), [false, [false, false, false]]);
+
+    for (const list of ['entries', 'recurring']) {
+      const bad = structuredClone(backup);
+      bad[list][0].outside_allowance = 'yes';
+      assert.throws(() => b.ledger.backup.restore(JSON.stringify(bad)), /outside_allowance must be true or false/);
+    }
+  } finally {
+    a.cleanup();
+    b.cleanup();
+  }
+});
+
 test('backups keep which entries were recurring; older backups work it out', () => {
   const a = filled();
   const b = tempLedger();

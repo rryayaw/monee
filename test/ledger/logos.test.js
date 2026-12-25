@@ -114,7 +114,7 @@ test('an older ledger gains logos, turned off', () => {
     first.account.setup({ currency: 'USD', opening: '0' });
     first.close();
     const db = new DatabaseSync(join(dir, 'ledger.db'));
-    db.exec('DROP TABLE logos; DROP TABLE logo_access; PRAGMA user_version = 14');
+    db.exec('DROP TABLE logos; DROP TABLE logo_access; ALTER TABLE entries DROP COLUMN outside_allowance; ALTER TABLE recurring DROP COLUMN outside_allowance; PRAGMA user_version = 14');
     db.close();
     const ledger = openLedger(dir);
     assert.equal(ledger.logos.isOn(), false);

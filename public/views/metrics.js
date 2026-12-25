@@ -57,7 +57,10 @@ export function caption(id, s) {
       return a.left > 0 ? perDay : 'nothing left this month';
     }
     case 'spent_month':
-      return s.allowance ? `of ${fmt(s.allowance.amount)} allowance` : 'purchases this month';
+      if (!s.allowance) return 'purchases this month';
+      // some bills are kept out of the allowance
+      if (s.outsideMonth > 0) return `${fmt(s.allowance.spent)} of it counts towards your ${fmt(s.allowance.amount)} allowance`;
+      return `of ${fmt(s.allowance.amount)} allowance`;
     case 'earned_month':
       return 'income this month';
     case 'net_month':
@@ -71,7 +74,7 @@ export function caption(id, s) {
 
 export const METRIC_HELP = {
   balance: 'What you have right now, starting balance included.',
-  allowance_left: 'Monthly allowance minus what you’ve spent this month.',
+  allowance_left: 'Monthly allowance minus what you’ve spent this month, except bills kept out of it.',
   spent_month: 'Every purchase this month.',
   earned_month: 'Every income this month.',
   net_month: 'Earned minus spent this month.',

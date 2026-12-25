@@ -1,6 +1,7 @@
 import { InputError, failFields, parsePositiveId } from './errors.js';
 import { parseMinor } from './money.js';
 import { CADENCES, CADENCE_HINT, advanceRecurringDate, daysInMonth, isValidDay, today } from './dates.js';
+import { periodFor } from './summary.js';
 
 const MAX_TITLE = 60;
 const MAX_NOTE = 200;
@@ -11,7 +12,7 @@ const fromStored = (kind) => (kind === 'expense' ? 'purchase' : kind);
 
 const SELECT = `
   SELECT r.id, r.title, r.kind, r.amount, r.cadence, r.anchor_day, r.next_day, r.active,
-         r.category_id, r.note, c.name AS category_name
+         r.category_id, r.note, r.outside_allowance, c.name AS category_name
     FROM recurring r
     LEFT JOIN categories c ON c.id = r.category_id`;
 
@@ -28,6 +29,7 @@ function toItem(row, todayIso = today()) {
     nextDay: row.next_day,
     active: row.active === 1,
     note: row.note ?? null,
+    outsideAllowance: row.outside_allowance === 1,
     due: row.active === 1 && row.next_day <= todayIso,
   };
 }
@@ -51,7 +53,7 @@ export function makeRecurring(db, { categories, entries, getAccount }) {
     return item;
   };
 
-  function clean(input, currency) {
+  function clean(input, currency, existing) {
     const f = input ?? {};
     const fields = {};
 
@@ -87,8 +89,21 @@ export function makeRecurring(db, { categories, entries, getAccount }) {
     const note = String(f.note ?? '').trim();
     if (note.length > MAX_NOTE) fields.note = `Keep the note to ${MAX_NOTE} characters or fewer.`;
 
+    // Left out means unchanged. It only makes sense for money going out.
+    const outside = f.outsideAllowance ?? existing?.outsideAllowance ?? false;
+    if (typeof outside !== 'boolean') fields.outsideAllowance = 'Choose on or off.';
+
     if (Object.keys(fields).length > 0) failFields(fields);
-    return { kind, title, amount: amountRes.value, categoryId, cadence, nextDay, note: note || null };
+    return {
+      kind,
+      title,
+      amount: amountRes.value,
+      categoryId,
+      cadence,
+      nextDay,
+      note: note || null,
+      outside: kind === 'purchase' && outside ? 1 : 0,
+    };
   }
 
   return {
@@ -111,8 +126,8 @@ export function makeRecurring(db, { categories, entries, getAccount }) {
       const v = clean(input, account.currency);
       const res = db
         .prepare(
-          `INSERT INTO recurring (title, kind, amount, cadence, anchor_day, next_day, active, category_id, note)
-           VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+          `INSERT INTO recurring (title, kind, amount, cadence, anchor_day, next_day, active, category_id, note, outside_allowance)
+           VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
         )
         .run(
           v.title,
@@ -123,6 +138,7 @@ export function makeRecurring(db, { categories, entries, getAccount }) {
           v.nextDay,
           v.categoryId,
           v.note,
+          v.outside,
         );
       return find(Number(res.lastInsertRowid));
     },
@@ -130,7 +146,7 @@ export function makeRecurring(db, { categories, entries, getAccount }) {
     update(id, input) {
       const account = requireAccount();
       const existing = requireItem(id);
-      const v = clean(input, account.currency);
+      const v = clean(input, account.currency, existing);
       // A new due date also becomes the new anchor day for month-based cadences,
       // unless the caller says which day it's anchored to and that fits the date.
       // Undo needs this: a bill due on the 31st falls on 28 February, and putting
@@ -139,11 +155,29 @@ export function makeRecurring(db, { categories, entries, getAccount }) {
       const given = Number(input?.anchorDay);
       const fits = Number.isInteger(given) && given >= 1 && given <= 31 && Math.min(given, daysInMonth(y, m)) === d;
       const anchor = v.nextDay === existing.nextDay ? existing.anchorDay : fits ? given : d;
-      db.prepare(
-        `UPDATE recurring
-            SET title = ?, kind = ?, amount = ?, cadence = ?, anchor_day = ?, next_day = ?, category_id = ?, note = ?
-          WHERE id = ?`,
-      ).run(v.title, toStored(v.kind), v.amount, v.cadence, anchor, v.nextDay, v.categoryId, v.note, existing.id);
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        db.prepare(
+          `UPDATE recurring
+              SET title = ?, kind = ?, amount = ?, cadence = ?, anchor_day = ?, next_day = ?, category_id = ?, note = ?,
+                  outside_allowance = ?
+            WHERE id = ?`,
+        ).run(v.title, toStored(v.kind), v.amount, v.cadence, anchor, v.nextDay, v.categoryId, v.note, v.outside, existing.id);
+        // Keeping rent out of the allowance after it's paid should still help
+        // this month. Months that are over stay as they were.
+        if (Boolean(v.outside) !== existing.outsideAllowance) {
+          const { startDay } = db.prepare('SELECT allowance_start_day AS startDay FROM settings WHERE id = 1').get() ?? {};
+          db.prepare('UPDATE entries SET outside_allowance = ? WHERE recurring_id = ? AND amount < 0 AND day >= ?').run(
+            v.outside,
+            existing.id,
+            periodFor(today(), startDay ?? 1).start,
+          );
+        }
+        db.exec('COMMIT');
+      } catch (err) {
+        db.exec('ROLLBACK');
+        throw err;
+      }
       return find(existing.id);
     },
 
@@ -199,10 +233,10 @@ export function makeRecurring(db, { categories, entries, getAccount }) {
         const signed = (item.kind === 'purchase' ? -1 : 1) * (paid ?? item.amount);
         const res = db
           .prepare(
-            `INSERT INTO entries (day, amount, title, category, category_id, note, created_at, recurring_id, due_day)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            `INSERT INTO entries (day, amount, title, category, category_id, note, created_at, recurring_id, due_day, outside_allowance)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           )
-          .run(day, signed, item.title, item.title, item.categoryId, item.note, new Date().toISOString(), item.id, item.nextDay);
+          .run(day, signed, item.title, item.title, item.categoryId, item.note, new Date().toISOString(), item.id, item.nextDay, item.outsideAllowance ? 1 : 0);
         db.prepare('UPDATE recurring SET next_day = ? WHERE id = ?').run(nextDay, item.id);
         db.exec('COMMIT');
         return { entry: entries.get(Number(res.lastInsertRowid)), item: find(item.id), currency: account.currency };

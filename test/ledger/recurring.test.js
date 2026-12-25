@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { today } from '../../ledger.js';
+import { addDays } from '../../ledger/summary.js';
 import { tempLedger } from '../helpers.js';
 
 function setUp() {
@@ -178,6 +179,61 @@ test('putting a due date back keeps the day of the month it was anchored to', ()
     // An anchor that doesn't fit the date is ignored.
     assert.equal(ledger.recurring.update(item.id, { ...body, nextDay: '2026-04-10' }).anchorDay, 10);
     assert.equal(ledger.recurring.update(item.id, { ...body, nextDay: '2026-04-30', anchorDay: 99 }).anchorDay, 30);
+  } finally {
+    cleanup();
+  }
+});
+
+test('a bill kept out of the allowance still counts as spent, but not against the allowance', () => {
+  const { ledger, cleanup } = setUp();
+  try {
+    const day = today();
+    ledger.settings.update({ allowance: '500' });
+    const make = (title, amount, more) =>
+      ledger.recurring.create({ kind: 'purchase', title, amount, cadence: 'monthly', nextDay: day, ...more });
+    const bill = make('Rent', '300', { outsideAllowance: true });
+    const gym = make('Gym', '20');
+    assert.equal(bill.outsideAllowance, true);
+    assert.equal(gym.outsideAllowance, false, 'off unless chosen');
+    const before = ledger.summary.get();
+    ledger.recurring.confirm(bill.id);
+    ledger.recurring.confirm(gym.id);
+
+    const s = ledger.summary.get();
+    assert.equal(s.balance, before.balance - 32000);
+    assert.equal(s.spentMonth, 32000);
+    assert.equal(s.outsideMonth, 30000);
+    assert.equal(s.allowance.spent, 2000);
+    assert.equal(s.allowance.planned, 48000);
+    const spent = ledger.summary.dailySpend({ start: day, end: day });
+    assert.deepEqual(spent, [{ day, spent: 32000, outside: 30000 }]);
+  } finally {
+    cleanup();
+  }
+});
+
+test('changing whether a bill counts applies to this month, not to earlier ones', () => {
+  const { ledger, cleanup } = setUp();
+  try {
+    ledger.settings.update({ allowance: '500' });
+    const { start } = ledger.summary.periodFor(today());
+    const lastMonth = addDays(start, -3);
+    const bill = ledger.recurring.create({ kind: 'purchase', title: 'Rent', amount: '300', cadence: 'weekly', nextDay: lastMonth });
+    ledger.recurring.confirm(bill.id, { day: lastMonth });
+    const { item } = ledger.recurring.confirm(bill.id, { day: today() });
+    const edit = (patch) => ledger.recurring.update(bill.id, { ...item, amount: '300', ...patch });
+
+    assert.equal(edit({ outsideAllowance: true }).outsideAllowance, true);
+    assert.equal(ledger.summary.get().allowance.spent, 0);
+    assert.equal(ledger.summary.get({ day: lastMonth }).outsideMonth, 0, 'the month before is left alone');
+
+    assert.equal(edit({ outsideAllowance: undefined }).outsideAllowance, true, 'left out means unchanged');
+    assert.throws(() => edit({ outsideAllowance: 'yes' }), (err) => Boolean(err.fields.outsideAllowance));
+    assert.equal(edit({ outsideAllowance: false }).outsideAllowance, false);
+    assert.equal(ledger.summary.get().allowance.spent, 30000);
+
+    const pay = ledger.recurring.create({ kind: 'income', title: 'Pay', amount: '900', cadence: 'monthly', nextDay: today(), outsideAllowance: true });
+    assert.equal(pay.outsideAllowance, false, 'only for money going out');
   } finally {
     cleanup();
   }
