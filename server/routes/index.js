@@ -7,6 +7,7 @@ import './categories.js';
 import './settings.js';
 import './rates.js';
 import './history.js';
+import './calendar.js';
 import './backup.js';
 import './lock.js';
 import './phone.js';
