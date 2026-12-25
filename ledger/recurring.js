@@ -154,10 +154,20 @@ export function makeRecurring(db, { categories, entries, getAccount }) {
       return find(item.id);
     },
 
+    // Entries it logged keep their due date, so they still count as recurring;
+    // only the link goes, since SQLite may give the id to a later item.
     remove(id) {
       requireAccount();
       const item = requireItem(id);
-      db.prepare('DELETE FROM recurring WHERE id = ?').run(item.id);
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        db.prepare('UPDATE entries SET recurring_id = NULL WHERE recurring_id = ?').run(item.id);
+        db.prepare('DELETE FROM recurring WHERE id = ?').run(item.id);
+        db.exec('COMMIT');
+      } catch (err) {
+        db.exec('ROLLBACK');
+        throw err;
+      }
       return item;
     },
 
@@ -174,10 +184,10 @@ export function makeRecurring(db, { categories, entries, getAccount }) {
         const signed = item.kind === 'purchase' ? -item.amount : item.amount;
         const res = db
           .prepare(
-            `INSERT INTO entries (day, amount, title, category, category_id, note, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?)`,
+            `INSERT INTO entries (day, amount, title, category, category_id, note, created_at, recurring_id, due_day)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           )
-          .run(day, signed, item.title, item.title, item.categoryId, item.note, new Date().toISOString());
+          .run(day, signed, item.title, item.title, item.categoryId, item.note, new Date().toISOString(), item.id, item.nextDay);
         db.prepare('UPDATE recurring SET next_day = ? WHERE id = ?').run(nextDay, item.id);
         db.exec('COMMIT');
         return { entry: entries.get(Number(res.lastInsertRowid)), item: find(item.id), currency: account.currency };

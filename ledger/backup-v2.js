@@ -2,7 +2,7 @@ import { failFields, isPlainObject } from './errors.js';
 import { digits, formatMajorDecimal } from './money.js';
 import { CADENCES, isValidDay, today } from './dates.js';
 import { NUMBER_FORMATS, DATE_FORMATS, BIG_NUMBERS, HOME_LAYOUTS, parseHomeMetrics } from './settings.js';
-import { DEFAULT_CATEGORIES, seedCategories } from './schema.js';
+import { DEFAULT_CATEGORIES, linkRecurringEntries, seedCategories } from './schema.js';
 import { currency } from './currencies.js';
 import { normalizeRate } from './rates.js';
 import { csvSafeTextCell, validateBackupPayload } from './backup.js';
@@ -148,6 +148,16 @@ function validateV2(p) {
     if (!optString(r.note, 200)) fail(`${n} note is too long.`);
   }
 
+  // Links to recurring items came later; restore() works them out for backups without them.
+  const items = new Set(recurring.map((r) => r.id));
+  for (const [i, e] of entries.entries()) {
+    const n = `Entry #${i + 1}`;
+    if (e.due_day != null && !isValidDay(e.due_day)) fail(`${n} has an invalid due date.`);
+    if (e.recurring_id == null) continue;
+    if (e.due_day == null) fail(`${n} has a recurring item but no due date.`);
+    if (!items.has(e.recurring_id)) fail(`${n} points at a missing recurring item.`);
+  }
+
   const rates = p.rates;
   if (!isPlainObject(rates)) fail('Backup is missing the rates.');
   if (rates.updated_at !== null && !isValidDay(rates.updated_at)) fail('Backup rates date is invalid.');
@@ -200,7 +210,7 @@ export function makeBackup(db) {
           .map((c) => ({ ...c, is_other: bool(c.is_other) })),
         entries: db
           .prepare(
-            `SELECT id, day, time, amount, title, category_id, note, created_at
+            `SELECT id, day, time, amount, title, category_id, note, created_at, recurring_id, due_day
                FROM entries WHERE deleted_at IS NULL ORDER BY id`,
           )
           .all()
@@ -321,11 +331,11 @@ export function makeBackup(db) {
         const insCat = db.prepare('INSERT INTO categories (id, kind, name, position, is_other) VALUES (?, ?, ?, ?, ?)');
         for (const c of data.categories) insCat.run(c.id, c.kind, c.name.trim(), c.position, c.is_other ? 1 : 0);
         const insEntry = db.prepare(
-          `INSERT INTO entries (id, day, time, amount, title, category, category_id, note, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO entries (id, day, time, amount, title, category, category_id, note, created_at, recurring_id, due_day)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         );
         for (const e of data.entries) {
-          insEntry.run(e.id, e.day, e.time, e.amount, e.title, e.title, e.category_id, e.note ?? null, e.created_at ?? null);
+          insEntry.run(e.id, e.day, e.time, e.amount, e.title, e.title, e.category_id, e.note ?? null, e.created_at ?? null, e.recurring_id ?? null, e.due_day ?? null);
         }
         const insRec = db.prepare(
           `INSERT INTO recurring (id, title, kind, amount, cadence, anchor_day, next_day, active, category_id, note)
@@ -334,6 +344,7 @@ export function makeBackup(db) {
         for (const r of data.recurring) {
           insRec.run(r.id, r.title, r.kind, r.amount, r.cadence, r.anchor_day, r.next_day, r.active ? 1 : 0, r.category_id, r.note ?? null);
         }
+        if (!data.entries.some((e) => 'due_day' in e)) linkRecurringEntries(db);
         const insRate = db.prepare('INSERT INTO rates (code, per_unit, position) VALUES (?, ?, ?)');
         data.rates.list.forEach((r, i) => insRate.run(r.code, r.per_unit, i + 1));
         db.exec('COMMIT');

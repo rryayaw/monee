@@ -150,3 +150,40 @@ test('hiding Home numbers is kept in backups; older backups hide them', () => {
     b.cleanup();
   }
 });
+
+test('backups keep which entries were recurring; older backups work it out', () => {
+  const a = filled();
+  const b = tempLedger();
+  try {
+    const { entry, item } = a.ledger.recurring.confirm(a.ledger.recurring.list()[0].id);
+    const backup = a.ledger.backup.export();
+    const saved = backup.entries.find((e) => e.id === entry.id);
+    assert.deepEqual([saved.recurring_id, saved.due_day], [item.id, '2026-12-01']);
+    b.ledger.backup.restore(JSON.stringify(backup));
+    assert.deepEqual(b.ledger.backup.export().entries, backup.entries);
+
+    // Made before entries kept the link: matched by name, like an older ledger.
+    const old = structuredClone(backup);
+    for (const e of old.entries) {
+      delete e.recurring_id;
+      delete e.due_day;
+    }
+    b.ledger.backup.restore(JSON.stringify(old));
+    assert.deepEqual(
+      b.ledger.backup.export().entries.map((e) => [e.title, e.recurring_id]),
+      [['Kibble', null], ['Logo', null], ['Rent', item.id]],
+    );
+
+    const broken = (patch) => {
+      const copy = structuredClone(backup);
+      Object.assign(copy.entries.at(-1), patch);
+      return () => b.ledger.backup.restore(JSON.stringify(copy));
+    };
+    assert.throws(broken({ due_day: '2026-02-31' }), /invalid due date/);
+    assert.throws(broken({ due_day: null }), /no due date/);
+    assert.throws(broken({ recurring_id: 999 }), /missing recurring item/);
+  } finally {
+    a.cleanup();
+    b.cleanup();
+  }
+});

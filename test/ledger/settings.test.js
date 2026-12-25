@@ -172,9 +172,9 @@ test('an older ledger gains hidden Home numbers and keeps its other settings', (
     first.account.setup({ currency: 'USD', opening: '0' });
     first.settings.update({ numberFormat: 'eu', startExpanded: true });
     first.close();
-    // Undo migration 13, as a 2.1.0 ledger would be.
+    // Undo migrations 13 and 14, as a 2.1.0 ledger would be.
     const db = new DatabaseSync(join(dir, 'ledger.db'));
-    db.exec('ALTER TABLE settings DROP COLUMN hide_balance; PRAGMA user_version = 12');
+    db.exec('ALTER TABLE entries DROP COLUMN recurring_id; ALTER TABLE entries DROP COLUMN due_day; ALTER TABLE settings DROP COLUMN hide_balance; PRAGMA user_version = 12');
     db.close();
     const ledger = openLedger(dir);
     const s = ledger.settings.get();
