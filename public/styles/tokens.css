@@ -12,6 +12,7 @@
   --ink-strong: #000000;
   --muted: #6e6e69; /* 5.1:1 on white, AA for small text */
   --soft: #d6d6d2;
+  --off: #8a8a85; /* 3.4:1 on white: a switch that's off still reads as one */
   --blue: #2563eb;
   --scrim: rgba(17, 17, 17, 0.32);
 
@@ -28,8 +29,8 @@
   --body: 400 13px / 1.5 var(--font); /* Minimal/Body */
   --body-medium: 500 13px / 1.25 var(--font); /* Minimal/Body Medium */
   --small: 400 12px / 1.45 var(--font); /* Minimal/Small */
-  --caption: 400 11px / 1.35 var(--font); /* Minimal/Caption */
-  --axis: 400 10px / 1.2 var(--font); /* Minimal/Axis */
+  --caption: 400 12px / 1.35 var(--font); /* Minimal/Caption */
+  --axis: 400 11px / 1.2 var(--font); /* Minimal/Axis */
 
   /* shape and space */
   --radius-card: 12px;

@@ -30,6 +30,7 @@
   padding: 12px 18px;
   border-radius: var(--radius-control);
   font: var(--body-medium);
+  text-decoration: none;
   white-space: nowrap;
 }
 
@@ -195,7 +196,7 @@
   width: 36px;
   height: 20px;
   border-radius: var(--pill);
-  background: var(--rule);
+  background: var(--off);
   transition: background 0.15s;
 }
 
@@ -234,7 +235,8 @@
 }
 
 .section-title {
-  font: var(--heading);
+  font: var(--section);
+  letter-spacing: -0.01em;
   color: var(--ink);
   white-space: nowrap;
 }
@@ -556,8 +558,8 @@
 
 /* Edit categories */
 .icon-btn.small {
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   border-color: transparent;
   color: var(--muted);
 }
@@ -760,12 +762,18 @@
   .icon-btn,
   .btn-pill,
   .chip,
+  .metric-btn,
+  .more-link,
+  .link-btn,
   .lock-eye {
     position: relative;
   }
   .icon-btn::after,
   .btn-pill::after,
   .chip::after,
+  .metric-btn::after,
+  .more-link::after,
+  .link-btn::after,
   .lock-eye::after {
     content: '';
     position: absolute;
