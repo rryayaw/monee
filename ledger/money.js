@@ -27,8 +27,8 @@ export function parseMinor(text, currency) {
   if (!match || (match[3]?.length ?? 0) > p) {
     const hint =
       p === 0
-        ? `Enter a whole number in ${currency} (no decimals or commas).`
-        : `Enter a valid amount in ${currency} with up to ${p} decimal places (no commas).`;
+        ? `Enter a whole amount in ${currency}, without decimals.`
+        : `Enter an amount in ${currency}, with up to ${p} decimals.`;
     return { error: hint };
   }
   const value = Number(match[1] + match[2] + (match[3] ?? '').padEnd(p, '0'));

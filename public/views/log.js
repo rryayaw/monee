@@ -6,7 +6,7 @@ import { api } from '../api.js';
 import { toast } from '../ui/toast.js';
 import { ledgerCurrency, fmt, amountForApi, amountInputText, categoryOptions, nowTime, load, entriesChanged } from './common.js';
 import { sectionHeader, entryRow, entryMeta } from '../ui/rows.js';
-import { dayMonth } from '../format.js';
+import { dayMonth, plainAmount } from '../format.js';
 import { openRecurringSheet, recurringFields, cadenceLabel, nextMonth } from './recurring-sheet.js';
 import { openCategoriesSheet } from './categories-sheet.js';
 
@@ -282,7 +282,7 @@ export function logForm() {
 
 // Undo: the due date has already moved on, so put it back.
 async function dueAgain(item, patch = {}) {
-  const back = await api.updateRecurring(item.id, { ...item, amount: amountInputText(item.amount) });
+  const back = await api.updateRecurring(item.id, { ...item, amount: plainAmount(item.amount, ledgerCurrency().digits) });
   entriesChanged({ ...patch, recurring: back.recurring });
   toast(`${item.title} is due again`);
 }

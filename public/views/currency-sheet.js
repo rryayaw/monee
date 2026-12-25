@@ -5,7 +5,7 @@ import { openSheet } from '../ui/sheet.js';
 import { toast } from '../ui/toast.js';
 import { store } from '../store.js';
 import { api } from '../api.js';
-import { shortDate, money, convert, toAmountText } from '../format.js';
+import { shortDate, money, convert, toAmountText, editText } from '../format.js';
 import { ROWS, row, saveSetting } from './settings.js';
 import { ledgerCurrency } from './common.js';
 
@@ -16,21 +16,26 @@ const FORMATS = [
   { value: 'suffix', label: (s) => `1,234.56 ${s}` },
 ];
 
+// Rates are typed and shown with the ledger's own decimal mark, like amounts.
+const rateForApi = (text) => toAmountText(text, store.data.settings.numberFormat, 8)?.replace(/\.?0+$/, '') ?? text;
+const rateInputText = (rate) => editText(rate, store.data.settings.numberFormat);
+const editable = (list) => list.map((r) => ({ ...r, perUnit: rateInputText(r.perUnit) }));
+
 const currencyOf = (code) => store.data.currencies.find((c) => c.code === code);
 
 // Currency & rates: the ledger currency, number format, hand-entered
 // conversion rates (dated when saved) and an optional second currency.
 export function openCurrencySheet() {
-  let rates = store.data.rates.rates.map((r) => ({ ...r }));
+  let rates = editable(store.data.rates.rates);
   let dirty = false;
   let errors = {};
   let adding = '';
 
   async function saveRates() {
     try {
-      const res = await api.saveRates(rates.map((r) => ({ code: r.code, perUnit: r.perUnit })));
+      const res = await api.saveRates(rates.map((r) => ({ code: r.code, perUnit: rateForApi(r.perUnit) })));
       store.patch({ rates: res.rates });
-      rates = res.rates.rates.map((r) => ({ ...r }));
+      rates = editable(res.rates.rates);
       dirty = false;
       errors = {};
       toast('Rates saved');
@@ -143,7 +148,10 @@ export function openCurrencySheet() {
             options: FORMATS.map((f) => ({ value: f.value, label: f.label(cur.symbol) })),
             value: settings.numberFormat,
             onChange: async (v) => {
+              // rates on screen are read in the old format and written in the new one
+              const plain = rates.map((r) => ({ ...r, perUnit: rateForApi(r.perUnit) }));
               await saveSetting({ numberFormat: v });
+              rates = editable(plain);
               sheet.update();
             },
           }),
@@ -237,9 +245,9 @@ function openChangeCurrencySheet(after) {
     width: 440,
     render: () => {
       const target = currencyOf(draft.code);
-      const rateText = toAmountText(draft.rate, 'us', 8);
+      const rateText = rateForApi(draft.rate);
       const preview =
-        target && rateText && Number(rateText) > 0
+        target && Number(rateText) > 0
           ? money(convert(store.data.summary.balance, ledgerCurrency().digits, target.digits, rateText), target, store.data.settings.numberFormat)
           : null;
       return [
@@ -255,7 +263,7 @@ function openChangeCurrencySheet(after) {
               onchange: (e) => {
                 draft.code = e.target.value;
                 const known = store.data.rates.rates.find((r) => r.code === draft.code);
-                if (known && !draft.rate) draft.rate = known.perUnit;
+                if (known && !draft.rate) draft.rate = rateInputText(known.perUnit);
                 sheet.update();
               },
             },
@@ -271,12 +279,12 @@ function openChangeCurrencySheet(after) {
           label: `1 ${account.currency} = ? ${draft.code || '…'}`,
           value: draft.rate,
           inputmode: 'decimal',
-          placeholder: 'e.g. 0.92',
+          placeholder: `e.g. ${rateInputText('0.92')}`,
           error: errors.rate,
           onInput: (v) => {
             draft.rate = v.trim();
+            sheet.update();
           },
-          onChange: () => sheet.update(),
         }),
         preview &&
           h(
@@ -294,7 +302,7 @@ function openChangeCurrencySheet(after) {
             kind: 'primary',
             onClick: async () => {
               try {
-                const state = await api.changeCurrency({ currency: draft.code, rate: draft.rate });
+                const state = await api.changeCurrency({ currency: draft.code, rate: rateForApi(draft.rate) });
                 store.setData({ ...store.data, ...state, entriesVersion: (store.data.entriesVersion ?? 0) + 1 });
                 sheet.close();
                 after?.();

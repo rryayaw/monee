@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { money, convert, toAmountText, shortDate, dayMonth, monthYear } from '../../public/format.js';
+import { money, convert, toAmountText, plainAmount, editText, shortDate, dayMonth, monthYear } from '../../public/format.js';
 
 const USD = { code: 'USD', symbol: '$', digits: 2 };
 const JPY = { code: 'JPY', symbol: '¥', digits: 0 };
@@ -36,6 +36,38 @@ test('typed amounts become API amount text', () => {
   assert.equal(toAmountText('4.567'), null);
   assert.equal(toAmountText('abc'), null);
   assert.equal(toAmountText(''), null);
+});
+
+test('an amount survives being shown for editing and saved unchanged, in every format', () => {
+  for (const format of ['us', 'eu', 'space', 'suffix']) {
+    for (const [minor, digits] of [[1234, 2], [5, 2], [90000, 2], [123456789, 2], [-184050, 2], [0, 2], [2000000, 0], [1234, 0]]) {
+      const plain = plainAmount(minor, digits);
+      assert.equal(toAmountText(editText(plain, format), format, digits), plain, `${minor} in ${format}`);
+    }
+    for (const rate of ['0.92', '1.085', '15800.5', '0.00006329', '1085']) {
+      assert.equal(Number(toAmountText(editText(rate, format), format, 8)), Number(rate), `${rate} in ${format}`);
+    }
+  }
+  assert.equal(editText('12.34', 'eu'), '12,34');
+});
+
+test('a decimal typed with the other mark is never read as thousands', () => {
+  assert.equal(toAmountText('4,50', 'us'), '4.50');
+  assert.equal(toAmountText('4.50', 'eu'), '4.50');
+  assert.equal(toAmountText('4.5', 'space'), '4.50');
+  assert.equal(toAmountText('0,920', 'us', 8), '0.92000000');
+  assert.equal(toAmountText('1,234.56', 'eu'), '1234.56');
+  assert.equal(toAmountText('4,50', 'us', 0), null);
+});
+
+test('thousands marks count only where they can stand', () => {
+  assert.equal(toAmountText('1,234', 'us'), '1234.00');
+  assert.equal(toAmountText('1.234', 'eu'), '1234.00');
+  assert.equal(toAmountText('1.234', 'us'), null);
+  assert.equal(toAmountText('2.000.000', 'eu', 0), '2000000');
+  assert.equal(toAmountText('1,00,000.50', 'us'), '100000.50');
+  assert.equal(toAmountText('1 234,56', 'space'), '1234.56');
+  for (const bad of ['1,23,45', '1.2.3', '1,234,', '.', ',', '1,2,3.4', '12.', '--5', '1.234,567']) assert.equal(toAmountText(bad), null, bad);
 });
 
 test('dates read like the designs', () => {

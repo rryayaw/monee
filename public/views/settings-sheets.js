@@ -7,7 +7,7 @@ import { store } from '../store.js';
 import { api } from '../api.js';
 import { ROWS, row, saveSetting } from './settings.js';
 import { openHomeNumbersSheet, homeNumbersSummary } from './home-numbers-sheet.js';
-import { fmt, ledgerCurrency, amountInputText, amountForApi } from './common.js';
+import { fmt, ledgerCurrency, amountInputText, signedInputText, amountForApi } from './common.js';
 
 const register = (group, order, render) => {
   render.order = order;
@@ -27,7 +27,7 @@ register('display', 10, () =>
 // Starting balance: what you had when you started, and the date it was true.
 function openOpeningSheet() {
   const { account } = store.data;
-  const draft = { opening: amountInputText(account.opening), openingDay: account.openingDay ?? store.data.today };
+  const draft = { opening: signedInputText(account.opening), openingDay: account.openingDay ?? store.data.today };
   let errors = {};
   const { symbol, digits } = ledgerCurrency();
   const sheet = openSheet({
