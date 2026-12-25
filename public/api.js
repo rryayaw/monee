@@ -83,6 +83,9 @@ export const api = {
   calendarHistory: (month) => request('GET', `/calendar/history${qs({ month })}`),
   calendarRecurring: (month) => request('GET', `/calendar/recurring${qs({ month })}`),
 
+  setLogos: (on) => request('PUT', '/logos', { on }),
+  fetchLogos: () => request('POST', '/logos/fetch'),
+
   restore: (json) => request('POST', '/restore', { json }),
   deleteAll: () => request('POST', '/delete-all', { confirm: 'DELETE' }),
 

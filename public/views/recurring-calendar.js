@@ -9,6 +9,7 @@ import { firstDay, letterTile, checkIcon } from '../ui/calendar.js';
 import { makeMonthView, monthTotal } from './month-view.js';
 import { cadenceLabel, openRecurringSheet } from './recurring-sheet.js';
 import { openEntrySheet } from './entry-sheet.js';
+import { getMissingLogos } from './logos.js';
 import { confirmItem, skipItem, startRecurring } from './log.js';
 
 // Bills and pay: what's confirmed, what's overdue and what's still to come.
@@ -32,7 +33,7 @@ function cellsFor(data) {
     Object.entries(byDay).map(([day, items]) => [
       day,
       {
-        tiles: items.map((i) => ({ title: i.title, income: isIncome(i) })),
+        tiles: items.map((i) => ({ title: i.title, income: isIncome(i), logo: i.logo })),
         late: items.some((i) => i.status === 'overdue'),
         done: !items.some(waiting),
         label: items.map((i) => `${i.title} ${signed(i)}, ${i.status}`).join('; '),
@@ -48,7 +49,7 @@ function row(item, { actions = false } = {}) {
     .join(' · ');
   const open = item.entry ? () => openEntrySheet(item.entry) : source ? () => openRecurringSheet(source) : null;
   const text = [
-    letterTile({ title: item.title, income: isIncome(item) }, 'tile-row'),
+    letterTile({ title: item.title, income: isIncome(item), logo: item.logo }, 'tile-row'),
     h('span', { class: 'row-text' }, h('span', { class: 'row-title' }, item.title), h('span', { class: 'row-meta' }, meta)),
     h('span', { class: ['row-amount', isIncome(item) && 'money-in'] }, signed(item)),
   ];
@@ -157,6 +158,7 @@ export function renderRecurringCalendar() {
   const onPage = recurringMonth.load(recurringMonth.month);
   const around = recurringMonth.around;
   const beside = recurringMonth.load(around.month);
+  if (onPage.data.value?.logosWanted && !onPage.data.loading) getMissingLogos();
   return {
     left: [
       beside.data.value && total(beside.data.value, around.month),
