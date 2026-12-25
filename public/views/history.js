@@ -2,440 +2,222 @@ import { h, icon } from '../ui/dom.js';
 import { ICONS } from '../ui/icons.js';
 import { store } from '../store.js';
 import { api } from '../api.js';
-import { monthYear, dayMonth } from '../format.js';
-import { fmt, load } from './common.js';
-import { segmented, button, chips, field } from '../ui/controls.js';
+import { monthYear, shortDate } from '../format.js';
+import { fmt, ledgerCurrency } from './common.js';
+import { segmented, button, chips } from '../ui/controls.js';
 import { sectionHeader, entryRow, entryMeta } from '../ui/rows.js';
-import { ledgerCurrency } from './common.js';
-import { shortDate } from '../format.js';
+import { firstDay, lastDay, heatLevels } from '../ui/calendar.js';
+import { cancelFlip, flipping } from '../ui/page-curl.js';
+import { forgetNumber } from '../ui/rolling.js';
+import { makeMonthView, monthTotal, loadVersion, redraw } from './month-view.js';
+import { recurringMonth, renderRecurringCalendar } from './recurring-calendar.js';
+import { renderHistoryDetail, openDetailOn } from './history-detail.js';
 import { openEntrySheet } from './entry-sheet.js';
-import { downloadWithPassword } from './confirm-password.js';
 
-// What's on screen: a month (allowance period, any day inside it) by default,
-// or a custom range picked from presets or two dates.
-const view = {
-  mode: 'month',
-  day: null,
-  preset: '30d',
-  range: null,
-  catKind: 'purchase',
-  showAllCats: false,
-  pages: 1,
-  q: '',
-  type: 'all',
-  categoryId: '',
-};
-const PAGE = 20;
+// The History tab: two calendars on a switch. History is what happened,
+// without recurring purchases; Recurring is bills and pay. "More detail"
+// opens everything as a searchable list.
 
-const addDays = (iso, n) => {
-  const [y, m, d] = iso.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
-};
-
-// Same day of the month, n months later (start days are 1–28, so always valid).
-const addMonths = (iso, n) => {
-  const [y, m, d] = iso.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1 + n, d)).toISOString().slice(0, 10);
-};
-
-// The month containing `day` when months start on `startDay` (mirrors ledger/summary.js).
-function periodFor(day, startDay = 1) {
-  const [y, m, d] = day.split('-').map(Number);
-  const start = new Date(Date.UTC(y, m - 1 - (d < startDay ? 1 : 0), startDay)).toISOString().slice(0, 10);
-  return { start, end: addDays(addMonths(start, 1), -1) };
-}
-
-const startDay = () => store.data.settings.allowanceStartDay ?? 1;
-
-const periodLabel = ({ start, end }, thisYear) =>
-  // calendar months read as "November 2026"; payday months as "15 Nov – 14 Dec"
-  start.endsWith('-01') ? monthYear(start) : `${dayMonth(start, thisYear)} – ${dayMonth(end, thisYear)}`;
-
-// Every month from the one the ledger started in up to now, newest first.
-function monthOptions() {
-  const { today, account } = store.data;
-  const current = periodFor(today, startDay());
-  const first = account?.openingDay && account.openingDay < current.start ? account.openingDay : current.start;
-  const months = [];
-  for (let p = current; months.length < 600; p = periodFor(addDays(p.start, -1), startDay())) {
-    months.push(p);
-    if (p.start <= first) break;
-  }
-  return months;
-}
-
-const PRESETS = [
-  { value: '7d', label: 'Last 7 days' },
-  { value: '30d', label: 'Last 30 days' },
-  { value: '90d', label: 'Last 3 months' },
-  { value: 'year', label: 'This year' },
-  { value: 'all', label: 'All time' },
+const FILTERS = [
+  { value: 'all', label: 'All' },
+  { value: 'purchase', label: 'Spent' },
+  { value: 'income', label: 'Income' },
 ];
+const LATEST = 6;
+const MONTH_LIMIT = 200; // the most the server sends at once
 
-function presetRange(preset) {
-  const { today, account } = store.data;
-  const back = { '7d': 6, '30d': 29, '90d': 89 }[preset];
-  if (back !== undefined) return { start: addDays(today, -back), end: today };
-  if (preset === 'year') return { start: `${today.slice(0, 4)}-01-01`, end: today };
-  const opening = account?.openingDay;
-  return { start: opening && opening < today ? opening : addDays(today, -364), end: today };
-}
+const fetchEntries = (start, end, type) => () =>
+  api.history({ start, end, type, hideRecurring: 1, limit: MONTH_LIMIT });
 
-// The dates currently shown, whichever mode is on.
-function currentRange() {
-  if (view.mode === 'range') return view.preset === 'custom' && view.range ? view.range : presetRange(view.preset);
-  return periodFor(view.day ?? store.data.today, startDay());
-}
+const historyMonth = makeMonthView({
+  id: 'history',
+  loaders: (month) => ({
+    data: () => api.calendarHistory(month),
+    entries: fetchEntries(firstDay(month), lastDay(month), 'all'),
+  }),
+});
 
-function monthData() {
-  const { entriesVersion = 0, settings } = store.data;
-  if (view.mode === 'range') {
-    const { start, end } = currentRange();
-    return load('history:summary', ['range', start, end, entriesVersion].join(':'), () => api.rangeSummary(start, end));
-  }
-  const day = view.day ?? store.data.today;
-  const key = [day, entriesVersion, settings.allowanceStartDay].join(':');
-  return load('history:summary', key, () => api.summary(day));
-}
+const view = { calendar: 'history', filter: 'all', detail: false, scroll: 0 };
 
-const redraw = (patch) => {
-  Object.assign(view, patch, { pages: 1 });
-  store.setUi({});
-};
+const matches = (entry) => view.filter === 'all' || entry.kind === view.filter;
 
-// The dates come from the view, not the loaded summary, so the picker updates
-// at once while the numbers below catch up.
-function periodPicker(period, total) {
-  const { today } = store.data;
-  const thisYear = Number(today.slice(0, 4));
-  const end = period.end > today ? today : period.end;
-  const count = total === undefined ? '' : ` · ${total} ${total === 1 ? 'entry' : 'entries'}`;
-  const days = Math.round((Date.parse(period.end) - Date.parse(period.start)) / 86400000) + 1;
-
-  const monthPicker = () =>
-    h(
-      'label',
-      { class: 'period-month' },
-      h('span', { class: 'visually-hidden' }, 'Month'),
-      h(
-        'select',
-        { id: 'hist-month', class: 'period-select', onchange: (e) => redraw({ day: e.target.value }) },
-        monthOptions().map((p) =>
-          h('option', { value: p.start, selected: p.start === period.start }, periodLabel(p, thisYear)),
-        ),
-      ),
-    );
-
-  const rangePicker = () => {
-    const setDates = (patch) => {
-      let { start, end: to } = { ...currentRange(), ...patch };
-      if (!start || !to) return;
-      if (start > to) [start, to] = [to, start];
-      redraw({ preset: 'custom', range: { start, end: to } });
+function cellsFor(data) {
+  if (!data) return {};
+  const showSpent = view.filter !== 'income';
+  const showIncome = view.filter !== 'purchase';
+  const heat = heatLevels(Object.fromEntries(Object.entries(data.days).map(([day, d]) => [day, showSpent ? d.spent : 0])));
+  const cells = {};
+  for (const [day, d] of Object.entries(data.days)) {
+    const label = [
+      showSpent && d.spent > 0 && `spent ${fmt(d.spent)}`,
+      showIncome && d.earned > 0 && `${fmt(d.earned)} came in`,
+    ].filter(Boolean);
+    if (!label.length) continue;
+    cells[day] = {
+      tiles: showIncome ? d.income.map((title) => ({ title, income: true })) : [],
+      heat: heat[day],
+      label: label.join(', '),
     };
-    return h(
-      'div',
-      { class: 'period-range' },
-      chips({
-        label: 'Range',
-        name: 'hist-preset',
-        options: PRESETS,
-        value: view.preset,
-        onChange: (preset) => redraw({ preset }),
-      }),
-      h(
-        'div',
-        { class: 'field-pair' },
-        field({ label: 'From', type: 'date', value: period.start, max: today, onChange: (v) => setDates({ start: v }) }),
-        field({ label: 'To', type: 'date', value: period.end, max: today, onChange: (v) => setDates({ end: v }) }),
-      ),
-    );
-  };
-
-  return h(
-    'div',
-    { class: 'period' },
-    h(
-      'div',
-      { class: 'period-head' },
-      view.mode === 'month'
-        ? monthPicker()
-        : h('h2', { class: 't-title' }, `${dayMonth(period.start, thisYear)} – ${dayMonth(end, thisYear)}`),
-      segmented({
-        label: 'Period',
-        name: 'hist-mode',
-        options: [
-          { value: 'month', label: 'Month' },
-          { value: 'range', label: 'Range' },
-        ],
-        value: view.mode,
-        onChange: (mode) => redraw({ mode }),
-      }),
-    ),
-    view.mode === 'range' && rangePicker(),
-    h(
-      'p',
-      { class: 't-caption muted', 'aria-live': 'polite' },
-      view.mode === 'month'
-        ? `${dayMonth(period.start, thisYear)} – ${dayMonth(end, thisYear)}${count}`
-        : `${days} ${days === 1 ? 'day' : 'days'}${count}`,
-    ),
-  );
+  }
+  return cells;
 }
 
-function stats(s) {
-  const stat = (label, value, cls) => h('div', { class: 'stat' }, h('span', { class: 't-caption muted' }, label), h('span', { class: ['stat-value', cls] }, value));
-  return h(
-    'div',
-    { class: 'stats' },
-    stat('Spent', fmt(s.spentMonth)),
-    stat('Earned', fmt(s.earnedMonth), s.earnedMonth > 0 && 'money-in'),
-    stat('Net', fmt(s.netMonth, { signed: true }), s.netMonth > 0 && 'money-in'),
-  );
+function total(data, month) {
+  const name = monthYear(firstDay(month)).split(' ')[0];
+  if (view.filter === 'income') return monthTotal(data.earned, `Came in during ${name}`);
+  return monthTotal(data.spent, [
+    `Spent in ${name}, without recurring`,
+    view.filter === 'all' && data.earned > 0 && [' · ', h('span', { class: 'money-in' }, fmt(data.earned, { signed: true })), ' came in'],
+  ]);
 }
 
-// Bars for each category's share of spending (or earning) this month.
-function byCategory(data) {
-  const list = data.byCategory[view.catKind];
-  const shown = view.showAllCats ? list : list.slice(0, 5);
+// The month's entries that fit the day and the filter. A month with more
+// than the server sends at once asks for just those instead.
+function entriesFor(slot, { month, day }) {
+  if (!slot.value?.hasMore) return { entries: (slot.value?.entries ?? []).filter((e) => (!day || e.day === day) && matches(e)), loading: slot.loading };
+  const [start, end] = day ? [day, day] : [firstDay(month), lastDay(month)];
+  const own = loadVersion(`history:list:${start}:${end}:${view.filter}`, fetchEntries(start, end, view.filter));
+  return { entries: own.value?.entries ?? [], loading: own.loading };
+}
+
+function openDetail() {
+  if (flipping()) return;
+  view.scroll = window.scrollY;
+  view.detail = true;
+  openDetailOn({ month: historyMonth.month, type: view.filter });
+  redraw();
+  window.scrollTo(0, 0);
+  document.querySelector('[data-key="detail-back"]')?.focus({ preventScroll: true });
+}
+
+function closeDetail() {
+  view.detail = false;
+  redraw();
+  window.scrollTo(0, view.scroll);
+  document.querySelector('[data-key="more-detail"]')?.focus({ preventScroll: true });
+}
+
+function list(slot, around) {
+  const { month, day } = around;
+  const name = monthYear(firstDay(month)).split(' ')[0];
+  const { entries, loading } = entriesFor(slot, around);
+  const shown = day ? entries : entries.slice(0, LATEST);
+  const isNow = month === store.data.today.slice(0, 7);
+  const options = { currency: ledgerCurrency(), numberFormat: store.data.settings.numberFormat, onOpen: openEntrySheet };
+  const aside = day
+    ? button({ label: `Show all of ${name}`, kind: 'text', class: 'aside-btn', onClick: () => historyMonth.set({ day: null }) })
+    : entries.length > 0 && button({ label: 'See all →', kind: 'text', class: 'aside-btn', onClick: openDetail });
   return h(
     'section',
-    { class: 'stack', 'aria-labelledby': 'by-category' },
-    sectionHeader('By category', view.catKind === 'purchase' ? 'share of spending' : 'share of income', { id: 'by-category' }),
-    segmented({
-      label: 'Show',
-      name: 'hist-cat-kind',
-      options: [
-        { value: 'purchase', label: 'Spent' },
-        { value: 'income', label: 'Earned' },
-      ],
-      value: view.catKind,
-      onChange: (k) => {
-        view.catKind = k;
-        view.showAllCats = false;
-        store.setUi({});
-      },
-    }),
-    list.length
+    { class: 'stack', 'aria-labelledby': 'latest-title' },
+    sectionHeader(day ? shortDate(day) : isNow ? 'Latest' : `Latest in ${name}`, aside, { id: 'latest-title' }),
+    shown.length
       ? h(
           'ul',
-          { class: 'cat-bars' },
-          shown.map((c) => {
-            const pct = Math.round(c.share * 100);
-            return h(
-              'li',
-              { class: 'cat-bar' },
-              h(
-                'div',
-                { class: 'cat-bar-line' },
-                h('span', { class: 'cat-bar-name' }, c.name),
-                h('span', { class: ['cat-bar-amount', view.catKind === 'income' && 'money-in'] }, fmt(c.total)),
-                h('span', { class: 'cat-bar-pct t-caption muted' }, `${pct}%`),
-              ),
-              h(
-                'div',
-                { class: 'cat-bar-track', role: 'presentation' },
-                h('span', { class: ['cat-bar-fill', view.catKind === 'income' && 'is-income'], style: { width: `${Math.max(1, c.share * 100)}%` } }),
-              ),
-            );
-          }),
+          { class: 'rows' },
+          shown.map((e) => h('li', null, entryRow(e, { ...options, meta: day ? entryMeta(e) : [shortDate(e.day), entryMeta(e)].filter(Boolean).join(' · ') }))),
         )
-      : h('p', { class: 'empty' }, h('strong', null, 'No categories to show'), 'Once you log a few entries, you’ll see where the money went.'),
-    list.length > 5 &&
-      h(
-        'div',
-        null,
-        button({
-          label: view.showAllCats ? 'Show top 5' : `Show all ${list.length} categories`,
-          kind: 'text',
-          onClick: () => {
-            view.showAllCats = !view.showAllCats;
-            store.setUi({});
-          },
-        }),
-      ),
+      : !loading &&
+        h(
+          'p',
+          { class: 'empty' },
+          h('strong', null, view.filter === 'income' ? `Nothing came in during ${name}` : `No purchases logged in ${name}`),
+          view.filter !== 'income' && 'Bills you’ve confirmed are under Recurring.',
+        ),
   );
 }
 
-function entriesData(period) {
-  const key = [period.start, period.end, view.pages, view.q, view.type, view.categoryId, store.data.entriesVersion ?? 0].join(':');
-  return load('history:entries', key, () =>
-    api.history({
-      start: period.start,
-      end: period.end,
-      q: view.q,
-      type: view.type,
-      categoryId: view.categoryId,
-      limit: PAGE * view.pages,
-    }),
-  );
+function key(data) {
+  const days = Object.values(data.days);
+  const parts = [
+    view.filter !== 'income' && days.some((d) => d.spent > 0) && h('span', null, h('i', { class: 'key-heat' }), 'darker = spent more'),
+    view.filter !== 'purchase' && days.some((d) => d.earned > 0) && h('span', null, h('i', { class: 'key-in' }), 'income'),
+  ].filter(Boolean);
+  return parts.length > 0 && h('div', { class: 'cal-key', 'aria-hidden': 'true' }, parts);
 }
 
-let searchTimer;
-const filtersOn = () => Boolean(view.q || view.type !== 'all' || view.categoryId);
-
-function filters() {
-  const setFilter = (patch) => {
-    Object.assign(view, patch, { pages: 1 });
-    store.setUi({});
-  };
-  const cats = [...store.data.categories.purchase, ...store.data.categories.income];
-  const typeOptions = [
-    { value: 'all', label: 'All' },
-    { value: 'purchase', label: 'Purchases' },
-    { value: 'income', label: 'Income' },
-  ];
-  return h(
-    'div',
-    { class: 'filters' },
-    h(
-      'label',
-      { class: 'search' },
-      h('span', { class: 'visually-hidden' }, 'Search entries'),
-      icon(ICONS.search),
-      h('input', {
-        id: 'hist-search',
-        type: 'search',
-        class: 'search-input',
-        placeholder: 'Search entries',
-        value: view.q,
-        oninput: (e) => {
-          clearTimeout(searchTimer);
-          const q = e.target.value;
-          // wait for a pause in typing before searching
-          searchTimer = setTimeout(() => setFilter({ q }), 250);
+function renderHistoryCalendar() {
+  const onPage = historyMonth.load(historyMonth.month);
+  const around = historyMonth.around;
+  const beside = historyMonth.load(around.month);
+  return {
+    left: [
+      chips({
+        label: 'Show',
+        name: 'cal-filter',
+        options: FILTERS,
+        value: view.filter,
+        onChange: (filter) => {
+          if (flipping()) return;
+          view.filter = filter;
+          historyMonth.set({ day: null });
         },
       }),
-    ),
-    h(
-      'div',
-      { class: 'filter-row' },
-      chips({ label: 'Show', name: 'hist-type', options: typeOptions, value: view.type, onChange: (type) => setFilter({ type, categoryId: '' }) }),
+      beside.data.value && total(beside.data.value, around.month),
+      h('div', null, historyMonth.calendar(onPage.data.value, cellsFor(onPage.data.value)), onPage.data.value && key(onPage.data.value)),
+    ],
+    right: [
+      historyMonth.failed(around.month, beside),
+      beside.entries.value && list(beside.entries, around),
       h(
-        'label',
-        { class: 'metric-chip' },
-        h('span', { class: 'visually-hidden' }, 'Category'),
+        'button',
+        { type: 'button', class: 'more-detail', dataset: { key: 'more-detail' }, onclick: openDetail },
         h(
-          'select',
-          { id: 'hist-cat', class: 'metric-select small', onchange: (e) => setFilter({ categoryId: e.target.value }) },
-          h('option', { value: '', selected: !view.categoryId }, 'All categories'),
-          cats
-            .filter((c) => view.type === 'all' || c.kind === view.type)
-            .map((c) =>
-              h(
-                'option',
-                { value: String(c.id), selected: String(c.id) === String(view.categoryId) },
-                view.type === 'all' ? `${c.name} (${c.kind === 'income' ? 'income' : 'purchase'})` : c.name,
-              ),
-            ),
+          'span',
+          { class: 'row-text' },
+          h('span', { class: 't-body-medium' }, 'More detail'),
+          h('span', { class: 't-small muted' }, 'Everything, with categories, date ranges, search and export'),
         ),
+        icon(ICONS.chevronRight),
       ),
-    ),
-  );
-}
-
-// Every entry in the month, newest first, under a header per day with the day's net.
-function entriesList(period) {
-  const slot = entriesData(period);
-  const page = slot.value;
-  const entries = page?.entries ?? [];
-  const currency = ledgerCurrency();
-  const { numberFormat } = store.data.settings;
-  const groups = [];
-  for (const e of entries) {
-    if (groups.at(-1)?.day !== e.day) groups.push({ day: e.day, entries: [] });
-    groups.at(-1).entries.push(e);
-  }
-  return h(
-    'section',
-    { class: 'stack', 'aria-labelledby': 'entries-title' },
-    sectionHeader('Entries', 'newest first', { id: 'entries-title' }),
-    filters(),
-    groups.length
-      ? groups.map((g) => {
-          const net = page.dayTotals[g.day] ?? 0;
-          return h(
-            'div',
-            { class: 'day-group' },
-            h(
-              'h3',
-              { class: 'day-head' },
-              h('span', null, shortDate(g.day)),
-              h('span', { class: net > 0 ? 'money-in' : null }, fmt(net, { signed: net > 0 })),
-            ),
-            h(
-              'ul',
-              { class: 'rows' },
-              g.entries.map((e) =>
-                h('li', null, entryRow(e, { currency, numberFormat, meta: entryMeta(e), onOpen: openEntrySheet })),
-              ),
-            ),
-          );
-        })
-      : !slot.loading && filtersOn()
-        ? h('p', { class: 'empty' }, h('strong', null, 'Nothing matches'), 'Try other words, or clear the filters.')
-        : !slot.loading &&
-          h(
-            'div',
-            { class: 'empty' },
-            h('strong', null, view.mode === 'month' ? 'No entries this month' : 'No entries in this range'),
-            'Everything you log shows up here, grouped by day.',
-            h('a', { class: 'btn btn-secondary', href: '#log' }, 'Go to Log'),
-          ),
-    page &&
-      page.total > 0 &&
-      h(
-        'div',
-        { class: 'entries-foot' },
-        h('span', { class: 't-caption muted', 'aria-live': 'polite' }, `Showing ${entries.length} of ${page.total}`),
-        h('span', { class: 'spacer' }),
-        page.hasMore &&
-          button({
-            label: 'Load more',
-            kind: 'text',
-            onClick: () => {
-              view.pages += 1;
-              store.setUi({});
-            },
-          }),
-        h(
-          'button',
-          {
-            type: 'button',
-            class: 'btn btn-text',
-            onclick: () => downloadWithPassword('/api/export.csv', 'Enter your password to export every entry.'),
-          },
-          'Export CSV',
-        ),
-      ),
-  );
+    ],
+  };
 }
 
 export function renderHistory() {
-  const slot = monthData();
-  const data = slot.value;
-  const period = currentRange();
+  if (view.detail) return renderHistoryDetail({ onBack: closeDetail });
+  const { left, right } = view.calendar === 'recurring' ? renderRecurringCalendar() : renderHistoryCalendar();
   return h(
     'div',
     { class: 'view view-history' },
     h('h1', { class: 'visually-hidden' }, 'History'),
-    data &&
-      h(
-        'div',
-        { class: 'history-left' },
-        h(
-          'div',
-          { class: 'history-summary' },
-          periodPicker(period, filtersOn() ? undefined : entriesData(period).value?.total),
-          stats(data.summary),
-        ),
-        byCategory(data),
-      ),
-    data && h('div', { class: 'history-right' }, entriesList(period)),
+    h(
+      'div',
+      { class: 'history-left' },
+      segmented({
+        label: 'Calendar',
+        name: 'cal-which',
+        options: [
+          { value: 'history', label: 'History' },
+          { value: 'recurring', label: 'Recurring' },
+        ],
+        value: view.calendar,
+        onChange: (calendar) => {
+          cancelFlip();
+          view.calendar = calendar;
+          redraw();
+        },
+      }),
+      left,
+    ),
+    h('div', { class: 'history-right' }, right),
   );
 }
 
-// Leaving History and coming back starts on the current month again.
-export const resetHistory = () => {
-  Object.assign(view, { mode: 'month', day: null, preset: '30d', range: null, pages: 1 });
-};
+// Leaving History and coming back starts on this month's History calendar
+// again, unless Home asked for the Recurring one.
+let openOn = 'history';
+export function resetHistory() {
+  cancelFlip();
+  forgetNumber();
+  historyMonth.reset();
+  recurringMonth.reset();
+  Object.assign(view, { calendar: openOn, filter: 'all', detail: false, scroll: 0 });
+  openOn = 'history';
+}
+
+export function openRecurringCalendar() {
+  openOn = 'recurring';
+  location.hash = '#history';
+  window.scrollTo({ top: 0 });
+}

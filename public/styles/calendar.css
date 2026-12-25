@@ -1,0 +1,494 @@
+/* The History and Recurring calendars: a page on rings that turns over. */
+
+/* Which day is which: letter tiles, tinted by name */
+.tile {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  font: 600 11px / 1 var(--font);
+  letter-spacing: -0.01em;
+}
+
+.tile::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgba(17, 17, 17, 0.09);
+}
+
+.tint-0 { background: #ece4d6; }
+.tint-1 { background: #dfe7dc; }
+.tint-2 { background: #efdfdc; }
+.tint-3 { background: #dee3ea; }
+.tint-4 { background: #eee6cb; }
+.tint-5 { background: #e6dfec; }
+
+.tile-in {
+  background: #dbe6fd;
+  color: #1d4fc4;
+}
+
+.tile-row {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  font-size: 12px;
+}
+
+/* The page and its rings */
+.cal-stage {
+  position: relative;
+  z-index: 3; /* a turning page passes over the total above it */
+  margin-top: 8px;
+  perspective: 1300px;
+  perspective-origin: 50% 20%;
+}
+
+.cal-scene {
+  position: relative;
+  transform-style: preserve-3d;
+}
+
+.cal-page {
+  position: relative;
+  height: 348px;
+  padding: 20px 14px 12px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(17, 17, 17, 0.04);
+}
+
+/* The pages still to come, peeking out below */
+.cal-under {
+  position: absolute;
+  left: 5px;
+  right: 5px;
+  bottom: -5px;
+  height: 30px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-card);
+  background: var(--subtle);
+  transform: translateZ(-1px);
+}
+
+.cal-rings {
+  position: absolute;
+  top: -9px;
+  left: 26px;
+  right: 26px;
+  display: flex;
+  justify-content: space-between;
+  transform: translateZ(1.5px);
+  pointer-events: none;
+}
+
+.cal-rings i {
+  width: 5px;
+  height: 18px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #8e8e8a, #f4f4f2 45%, #a4a4a0 80%, #77776f);
+  box-shadow: 0 0 0 0.5px rgba(17, 17, 17, 0.18), 0 11px 0 -1.5px #cfcfca;
+}
+
+.cal-head {
+  display: flex;
+  align-items: center;
+  height: 34px;
+  padding-left: 10px;
+}
+
+.cal-title {
+  flex: 1;
+  font: var(--section);
+  letter-spacing: -0.01em;
+}
+
+.cal-title .muted {
+  font-weight: 400;
+}
+
+.cal-head .icon-btn {
+  border-color: transparent;
+  color: var(--muted);
+}
+
+.cal-head .icon-btn:hover {
+  color: var(--ink);
+}
+
+.cal-head .icon-btn[aria-disabled] {
+  opacity: 0.3;
+  background: none;
+  cursor: default;
+}
+
+.cal-week,
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  justify-items: center;
+}
+
+.cal-week {
+  font: 400 11px / 24px var(--font);
+  color: var(--muted);
+}
+
+.cal-grid {
+  grid-auto-rows: 42px;
+  align-items: center;
+}
+
+.cal-day {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  font: 400 13px / 1 var(--font);
+}
+
+.cal-day.is-outside {
+  color: #b9b9b4;
+}
+
+.cal-day.is-today .cal-n {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--surface);
+}
+
+button.cal-day:hover {
+  box-shadow: inset 0 0 0 1px var(--soft);
+}
+
+button.cal-day[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+
+button.cal-day:focus-visible {
+  box-shadow: var(--focus);
+  border-radius: 10px;
+}
+
+/* Spending: darker days cost more */
+.heat-1 { background: #f3f3f1; }
+.heat-2 { background: #e6e6e2; }
+.heat-3 { background: #d3d3ce; }
+
+.cal-day .tile {
+  transform: translate(-2px, -2px);
+}
+
+.cal-day.has-two {
+  isolation: isolate;
+}
+
+.cal-day .tile-second {
+  position: absolute;
+  z-index: -1;
+  color: transparent;
+  transform: translate(3px, -6px) scale(0.92);
+}
+
+/* A tile's date, with a tick once it's confirmed */
+.cal-badge {
+  position: absolute;
+  right: -1px;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-width: 15px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 7px;
+  background: var(--surface);
+  box-shadow: 0 0 0 0.5px var(--hairline);
+  font: 500 9.5px / 1 var(--font);
+}
+
+.cal-day.is-today .cal-badge {
+  background: var(--ink);
+  color: var(--surface);
+}
+
+.cal-day.is-done .tile {
+  filter: saturate(0.5);
+}
+
+.cal-day.is-done .tile::after {
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.cal-day.is-late .tile:not(.tile-second) {
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--ink);
+}
+
+.cal-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-top: 16px;
+  font: var(--caption);
+  color: var(--muted);
+}
+
+.cal-key span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cal-key i {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+}
+
+.key-heat {
+  background: linear-gradient(90deg, #f0f0ed, #cfcfca);
+}
+
+.cal-key .key-heat {
+  width: 22px;
+}
+
+.key-in {
+  background: #dbe6fd;
+  box-shadow: inset 0 0 0 1px #b9cdf8;
+}
+
+.key-late {
+  border: 1.5px solid var(--ink);
+}
+
+/* Turning the page: strips of it laid along a bending line (ui/page-curl.js) */
+.cal-curl {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  pointer-events: none;
+}
+
+.cal-strip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  transform-style: preserve-3d;
+  transform-origin: 50% 0;
+  will-change: transform;
+}
+
+.cal-front,
+.cal-back {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+
+.cal-back {
+  background: #fdfdfc;
+  transform: rotateX(180deg);
+}
+
+.cal-strip:last-child .cal-back {
+  border-radius: 11px 11px 0 0;
+}
+
+.cal-front .cal-page {
+  position: absolute;
+  left: 0;
+  right: 0;
+  box-shadow: none;
+}
+
+.cal-shade {
+  position: absolute;
+  inset: 0;
+}
+
+.cal-clip {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  transform: translateZ(0.3px);
+  pointer-events: none;
+}
+
+.cal-cast {
+  position: absolute;
+  top: 0;
+  left: 1px;
+  right: 1px;
+  height: 90px;
+  background: linear-gradient(rgba(17, 17, 17, 0.2), rgba(17, 17, 17, 0));
+  opacity: 0;
+}
+
+/* The total above, with digits that roll to the new month's (ui/rolling.js) */
+.roll {
+  position: relative; /* keeps its screen-reader text inside */
+  display: inline-flex;
+  font: var(--value);
+  letter-spacing: -0.03em;
+}
+
+.roll.is-medium {
+  font-size: 44px;
+}
+
+.roll.is-long {
+  font-size: 32px;
+}
+
+.roll-digit {
+  display: inline-block;
+  height: 1em;
+  overflow: hidden;
+  -webkit-mask: linear-gradient(transparent, #000 14%, #000 86%, transparent);
+  mask: linear-gradient(transparent, #000 14%, #000 86%, transparent);
+}
+
+.roll-column {
+  position: relative;
+  display: block;
+  padding-top: 1em;
+  animation: roll-in 0.55s cubic-bezier(0.3, 1.25, 0.5, 1) both;
+}
+
+.roll-column b {
+  display: block;
+  height: 1em;
+  font-weight: inherit;
+}
+
+.roll-column b:first-child {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+@keyframes roll-in {
+  from { transform: none; }
+  to { transform: translateY(-1em); }
+}
+
+/* Beside the calendar */
+.aside-btn {
+  min-height: 28px;
+  padding-top: 0;
+  padding-bottom: 0;
+  font: var(--caption);
+}
+
+.bill-row {
+  min-height: 54px;
+}
+
+.bill-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+}
+
+.bill-open:hover .row-title {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.bill-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.btn-small {
+  min-height: 30px;
+  padding: 5px 11px;
+  border-radius: var(--pill);
+  font: 500 12px / 1 var(--font);
+}
+
+.more-detail {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 14px 16px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-control);
+  text-align: left;
+}
+
+.more-detail:hover {
+  background: var(--subtle);
+}
+
+.detail-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.detail-head .icon-btn {
+  margin-left: -8px;
+  border-color: transparent;
+}
+
+.is-expanded .detail-head {
+  grid-column: 1 / -1;
+  margin-bottom: 20px;
+}
+
+@media (max-width: 420px) {
+  /* Room for two lines, so the calendar doesn't jump between months. */
+  .cal-caption {
+    min-height: 2.9em;
+    text-wrap: pretty;
+  }
+}
+
+@media (max-width: 560px) {
+  .cal-page {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+  .roll {
+    font-size: 50px;
+  }
+  .bill-row {
+    flex-wrap: wrap;
+  }
+  .bill-row .bill-open {
+    flex-basis: 100%;
+  }
+  .bill-actions {
+    padding-left: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .roll-column {
+    animation: none;
+    transform: translateY(-1em);
+  }
+}

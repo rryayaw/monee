@@ -280,20 +280,35 @@ export function logForm() {
   );
 }
 
-async function confirmItem(item) {
+// Undo: the due date has already moved on, so put it back.
+async function dueAgain(item, patch = {}) {
+  const back = await api.updateRecurring(item.id, { ...item, amount: amountInputText(item.amount) });
+  entriesChanged({ ...patch, recurring: back.recurring });
+  toast(`${item.title} is due again`);
+}
+
+export async function confirmItem(item) {
   try {
     const res = await api.confirmRecurring(item.id);
     entriesChanged({ summary: res.summary, recurring: res.recurring });
     toast(`${item.title} ${item.kind === 'income' ? 'received' : 'paid'} · ${fmt(res.entry.amount, { signed: res.entry.amount > 0 })}`, {
       action: 'Undo',
       onAction: async () => {
-        // Undo removes the logged entry; the due date has already moved on, so put it back.
         const undone = await api.deleteEntry(res.entry.id);
-        const back = await api.updateRecurring(item.id, { ...item, amount: amountInputText(item.amount) });
-        entriesChanged({ summary: undone.summary, recurring: back.recurring });
-        toast(`${item.title} is due again`);
+        await dueAgain(item, { summary: undone.summary });
       },
     });
+  } catch (err) {
+    toast(err.message);
+  }
+}
+
+// Not paid or received this time: moves to the next date without logging anything.
+export async function skipItem(item) {
+  try {
+    const res = await api.skipRecurring(item.id);
+    entriesChanged({ recurring: res.recurring });
+    toast(`${item.title} skipped`, { action: 'Undo', onAction: () => dueAgain(item) });
   } catch (err) {
     toast(err.message);
   }

@@ -80,6 +80,9 @@ export const api = {
   rangeSummary: (start, end) => request('GET', `/summary${qs({ start, end })}`),
   history: (params) => request('GET', `/history${qs(params)}`),
 
+  calendarHistory: (month) => request('GET', `/calendar/history${qs({ month })}`),
+  calendarRecurring: (month) => request('GET', `/calendar/recurring${qs({ month })}`),
+
   restore: (json) => request('POST', '/restore', { json }),
   deleteAll: () => request('POST', '/delete-all', { confirm: 'DELETE' }),
 
