@@ -49,7 +49,7 @@ monee is for anyone who wants to keep an eye on their money without handing thei
 
 <a id="features"></a>**What you get:**
 
-- **Private by design** - your ledger is one file on your machine. monee never connects to the internet.
+- **Private by design** - your ledger is one file on your machine. monee only uses the internet if you turn on company logos, which are off to start with.
 - **On your phone too** - open it on your phone over [Tailscale](#use-it-on-your-phone), a private network between your own devices, and add it to your Home Screen like an app.
 - **Optional app password** - lock monee with a password, no account needed. It locks again after it sits idle.
 - **Nothing extra to install** - one command, no packages, no build step. If you have Node.js, you're ready.
@@ -116,7 +116,7 @@ monee is a binder with four tabs. On a computer, each has a compact layout and a
 | :--- | :--- |
 | **Home** | Your numbers up front, quick Purchase and Income buttons, what's coming up, a daily spending chart against your allowance, and your latest entries. |
 | **Log** | Add a purchase or income with a category, date, time and note, or switch to **Recurring** to add rent, pay or a subscription. Confirm recurring items when they're paid, and edit or undo anything you logged today. |
-| **History** | Two calendars. **History** shades each day by what you spent, leaving recurring bills out, and marks income. **Recurring** shows bills and pay: confirmed, overdue and still to come, up to two years ahead. **More detail** has everything for any month or date range, with totals, categories, search, filters and CSV export. |
+| **History** | Two calendars. **History** shades each day by what you spent, leaving recurring bills out, and marks income. **Recurring** shows bills and pay: confirmed, overdue and still to come, up to two years ahead, with company logos if you [turn them on](#company-logos). **More detail** has everything for any month or date range, with totals, categories, search, filters and CSV export. |
 | **Settings** | Four sections: **Money** (currency and rates, starting balance, monthly allowance, categories), **Display** (hide balance, Home numbers), **Security** (app password, lock timer, phone access) and **Data** (CSV export, backup, restore, delete all). |
 
 ### Make Home yours
@@ -133,6 +133,15 @@ Tap the label above Home's big number (or go to Settings → Display → Home nu
 Your choice is saved in your ledger, so it's the same every time you open monee.
 
 Home's numbers start hidden, so nobody glancing at your screen sees them. Tap the eye next to the label to show them; they hide again the next time you open monee. To always show them, turn off Settings → Display → Hide balance on Home.
+
+### Company logos
+
+Recurring items show as tiles with two letters. To see logos for companies like Netflix or Spotify instead, turn on **Settings → Display → Company logos in Recurring**. It's off to start with, because it's the only thing monee uses the internet for.
+
+- monee gets each logo from that company's own website, once, and saves it in your ledger file. After that it works offline.
+- Only companies on [monee's built-in list](./ledger/companies.js) are ever looked up. Any other name, like your landlord's, is never sent anywhere and keeps its letters.
+- No amounts, names or account details are sent, but a website can see that your computer visited it, like when you open it in a browser.
+- Turning it off removes the saved logos. The setting isn't part of backups.
 
 ### How the money works
 
@@ -202,7 +211,7 @@ Your ledger is one **unencrypted** SQLite file, `ledger.db`:
 
 - **Anyone who can use your computer, or read that file, can see your finances.** The optional app password (below) only locks the app's screen; it doesn't encrypt the file.
 - **There's no automatic backup.** If your disk fails or the file is deleted, the data is gone unless you've saved a backup.
-- **monee stays off the network.** The server only listens on `127.0.0.1`, refuses requests addressed to any other host name (unless you allow one with `monee phone` or `MONEE_ALLOWED_ORIGIN`), and only accepts changes from its own page. Never forward its port or put it on the public internet. To use it from your phone, use Tailscale as described in [Use it on your phone](#use-it-on-your-phone).
+- **monee stays off the network.** It connects to the internet only for [company logos](#company-logos), and only if you turn them on. The server only listens on `127.0.0.1`, refuses requests addressed to any other host name (unless you allow one with `monee phone` or `MONEE_ALLOWED_ORIGIN`), and only accepts changes from its own page. Never forward its port or put it on the public internet. To use it from your phone, use Tailscale as described in [Use it on your phone](#use-it-on-your-phone).
 
 **A few simple habits go a long way:**
 
@@ -242,7 +251,7 @@ monee/
 ├── cli.js        # the monee command: picks the data folder, starts the server, opens the browser
 ├── cli/          # monee phone: Tailscale setup, the background service and a built-in QR code
 ├── ledger.js     # opens the ledger and wires its parts together
-├── ledger/       # entries, recurring, categories, settings, rates, summary, history, calendars, backup, app password, migrations
+├── ledger/       # entries, recurring, categories, settings, rates, summary, history, calendars, company logos, backup, app password, migrations
 ├── server/       # JSON API under /api, static files, host and origin checks, lock sessions
 ├── public/       # the app: views, UI helpers and styles
 └── test/         # node --test suites for the ledger, the API, the CLI and the client
