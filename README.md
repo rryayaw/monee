@@ -39,7 +39,7 @@ Needs [Node.js](https://nodejs.org) 22.13 or newer. More in [Quick start](#quick
 
 <div align="center">
   <img src="./assets/home.png" alt="monee Home on a phone: balance, allowance left, coming up and a spending chart" width="260">
-  <img src="./assets/history.png" alt="monee History on a phone: a month's totals, spending by category and every entry" width="260">
+  <img src="./assets/history.png" alt="monee History on a phone: a wall calendar with each day shaded by what was spent, and the latest entries below" width="260">
   <img src="./assets/phone.png" alt="Turning on phone access: a QR code to scan with your phone's camera" width="260">
 </div>
 
@@ -116,7 +116,7 @@ monee is a binder with four tabs. On a computer, each has a compact layout and a
 | :--- | :--- |
 | **Home** | Your numbers up front, quick Purchase and Income buttons, what's coming up, a daily spending chart against your allowance, and your latest entries. |
 | **Log** | Add a purchase or income with a category, date, time and note, or switch to **Recurring** to add rent, pay or a subscription. Confirm recurring items when they're paid, and edit or undo anything you logged today. |
-| **History** | Pick any month, or a custom date range, to see totals, spending or income by category, and every entry grouped by day, with search and filters. |
+| **History** | Two calendars. **History** shades each day by what you spent, leaving recurring bills out, and marks income. **Recurring** shows bills and pay: confirmed, overdue and still to come, up to two years ahead. **More detail** has everything for any month or date range, with totals, categories, search, filters and CSV export. |
 | **Settings** | Four sections: **Money** (currency and rates, starting balance, monthly allowance, categories), **Display** (hide balance, Home numbers), **Security** (app password, lock timer, phone access) and **Data** (CSV export, backup, restore, delete all). |
 
 ### Make Home yours
@@ -242,7 +242,7 @@ monee/
 ├── cli.js        # the monee command: picks the data folder, starts the server, opens the browser
 ├── cli/          # monee phone: Tailscale setup, the background service and a built-in QR code
 ├── ledger.js     # opens the ledger and wires its parts together
-├── ledger/       # entries, recurring, categories, settings, rates, summary, history, backup, app password, migrations
+├── ledger/       # entries, recurring, categories, settings, rates, summary, history, calendars, backup, app password, migrations
 ├── server/       # JSON API under /api, static files, host and origin checks, lock sessions
 ├── public/       # the app: views, UI helpers and styles
 └── test/         # node --test suites for the ledger, the API, the CLI and the client
