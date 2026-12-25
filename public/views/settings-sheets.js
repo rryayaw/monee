@@ -8,6 +8,7 @@ import { api } from '../api.js';
 import { ROWS, row, saveSetting } from './settings.js';
 import { openHomeNumbersSheet, homeNumbersSummary } from './home-numbers-sheet.js';
 import { fmt, ledgerCurrency, amountInputText, signedInputText, amountForApi } from './common.js';
+import { startDayPicker } from './start-day.js';
 
 const register = (group, order, render) => {
   render.order = order;
@@ -32,7 +33,7 @@ function openOpeningSheet() {
   const { symbol, digits } = ledgerCurrency();
   const sheet = openSheet({
     title: 'Starting balance',
-    subtitle: 'Money you already had when you started Monee.',
+    subtitle: 'Money you already had when you started monee.',
     render: () => {
       const s = store.data.summary;
       const sinceStart = s.netTotal;
@@ -114,11 +115,7 @@ function openAllowanceSheet() {
   };
   let errors = {};
   const { symbol, digits } = ledgerCurrency();
-  const dayOptions = [
-    { value: 1, label: 'The 1st' },
-    { value: 15, label: 'The 15th' },
-  ];
-  let otherDay = draft.startDay !== 1 && draft.startDay !== 15;
+  draft.otherDay = draft.startDay !== 1 && draft.startDay !== 15;
 
   const save = async (patch, message) => {
     try {
@@ -165,41 +162,7 @@ function openAllowanceSheet() {
           },
         }),
         warning,
-        h(
-          'div',
-          { class: 'category-field' },
-          h('span', { class: 'field-label' }, 'Month starts on'),
-          chips({
-            name: 'al-start',
-            label: 'Month starts on',
-            options: [...dayOptions, { value: 'other', label: otherDay ? `The ${ordinal(draft.startDay)}` : 'Another day…' }],
-            value: otherDay ? 'other' : draft.startDay,
-            onChange: (v) => {
-              otherDay = v === 'other';
-              if (!otherDay) draft.startDay = v;
-              sheet.update();
-            },
-          }),
-          otherDay &&
-            h(
-              'label',
-              { class: 'inline-select' },
-              h('span', { class: 't-small muted' }, 'Day of the month'),
-              h(
-                'select',
-                {
-                  id: 'al-day',
-                  class: 'metric-select small',
-                  onchange: (e) => {
-                    draft.startDay = Number(e.target.value);
-                    sheet.update();
-                  },
-                },
-                Array.from({ length: 28 }, (_, i) => h('option', { value: String(i + 1), selected: i + 1 === draft.startDay }, ordinal(i + 1))),
-              ),
-            ),
-          h('p', { class: 't-caption muted' }, 'Payday works well here. Days 29–31 aren’t offered so every month has one.'),
-        ),
+        startDayPicker({ draft, prefix: 'al', update: () => sheet.update() }),
         h(
           'div',
           { class: 'category-field' },
@@ -225,16 +188,18 @@ function openAllowanceSheet() {
             h(
               'strong',
               null,
-              a.limitedByBalance
+              a.planned < 0
+                ? `This month: ${fmt(a.spent)} spent of ${fmt(a.amount + a.carried)}`
+                : a.limitedByBalance
                 ? `This month: ${fmt(a.left)} left, limited by your balance`
                 : `This month: ${fmt(a.left)} left of ${fmt(a.amount + a.carried)}`,
             ),
             h(
               'span',
               null,
-              a.left > 0
+              a.planned >= 0
                 ? `About ${fmt(a.perDayLeft)} a day for the ${a.daysLeft} ${a.daysLeft === 1 ? 'day' : 'days'} left · usual daily pace ${fmt(a.dailyPace)}`
-                : `Over by ${fmt(-a.left)} · usual daily pace ${fmt(a.dailyPace)}`,
+                : `${fmt(-a.planned)} over your allowance · usual daily pace ${fmt(a.dailyPace)}`,
             ),
           ),
         h('p', { class: 't-small muted' }, 'The allowance is a plan, not money. It never changes your balance.'),
@@ -262,11 +227,6 @@ function openAllowanceSheet() {
       ];
     },
   });
-}
-
-function ordinal(n) {
-  const s = n % 100 >= 11 && n % 100 <= 13 ? 'th' : { 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] ?? 'th';
-  return `${n}${s}`;
 }
 
 register('money', 30, () =>

@@ -233,7 +233,7 @@ export function makeBackup(db) {
       };
     },
 
-    // Deletes everything, as if Monee had just been installed. Categories go
+    // Deletes everything, as if monee had just been installed. Categories go
     // back to the defaults. This can't be undone.
     wipe() {
       db.exec('BEGIN IMMEDIATE');
@@ -288,15 +288,15 @@ export function makeBackup(db) {
       try {
         parsed = JSON.parse(rawJson.replace(/^﻿/, ''));
       } catch {
-        failFields({ backup: 'That file isn’t a Monee backup (it isn’t valid JSON).' });
+        failFields({ backup: 'That file isn’t a monee backup (it isn’t valid JSON).' });
       }
       if (!isPlainObject(parsed) || parsed.format !== 'monee-backup') {
-        failFields({ backup: 'That file isn’t a Monee backup.' });
+        failFields({ backup: 'That file isn’t a monee backup.' });
       }
       let data;
       if (parsed.version === 1) data = upgradeV1(validateBackupPayload(rawJson, 'backup'));
       else if (parsed.version === BACKUP_VERSION) data = validateV2(parsed);
-      else failFields({ backup: 'This backup is from a newer Monee. Update Monee to restore it.' });
+      else failFields({ backup: 'This backup is from a newer monee. Update monee to restore it.' });
 
       db.exec('BEGIN IMMEDIATE');
       try {

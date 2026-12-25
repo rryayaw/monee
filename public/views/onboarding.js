@@ -6,6 +6,7 @@ import { store } from '../store.js';
 import { api } from '../api.js';
 import { noteConfirmed } from './confirm-password.js';
 import { money, toAmountText } from '../format.js';
+import { startDayPicker } from './start-day.js';
 
 const EURO = 'AT BE CY DE EE ES FI FR GR HR IE IT LT LU LV MT NL PT SI SK'.split(' ');
 const REGION_CURRENCY = {
@@ -39,6 +40,7 @@ const draft = {
   opening: '',
   allowance: '',
   startDay: 1,
+  otherDay: false,
   withAllowance: false,
   password: '',
   confirm: '',
@@ -178,7 +180,7 @@ function stepOpening() {
 function stepAllowance() {
   const cur = currencyOf(draft.currency);
   return [
-    head('Want a monthly allowance?', 'Optional. Monee will show what’s left and a daily pace on Home.'),
+    head('Want a monthly allowance?', 'Optional. monee will show what’s left and a daily pace on Home.'),
     amountField({
       id: 'ob-allowance',
       value: draft.allowance,
@@ -190,24 +192,7 @@ function stepAllowance() {
         draft.allowance = v;
       },
     }),
-    h(
-      'div',
-      { class: 'stack tight' },
-      h('span', { class: 'field-label' }, 'Month starts on'),
-      chips({
-        name: 'ob-start',
-        label: 'Month starts on',
-        options: [
-          { value: 1, label: 'The 1st' },
-          { value: 15, label: 'Payday · the 15th' },
-        ],
-        value: draft.startDay,
-        onChange: (v) => {
-          draft.startDay = v;
-          redraw();
-        },
-      }),
-    ),
+    startDayPicker({ draft, prefix: 'ob', update: redraw }),
     footer(
       button({ label: 'Back', kind: 'text', onClick: () => go(2) }),
       button({ label: 'Skip for now', onClick: () => allowanceDone(false) }),

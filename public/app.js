@@ -210,7 +210,7 @@ window.addEventListener('pageshow', (e) => {
   if (e.persisted) onReturn();
 });
 
-// Monee isn't reachable (stopped, or the computer is asleep): say so with a
+// monee isn't reachable (stopped, or the computer is asleep): say so with a
 // way to try again instead of a dead end.
 function showOffline(message) {
   mount(
@@ -236,7 +236,7 @@ async function openApp() {
     if (err.status !== 401) showOffline(err.message);
     return;
   }
-  // "Start in full page" decides the layout each time Monee opens.
+  // "Start in full page" decides the layout each time monee opens.
   store.data = data;
   // Hidden Home numbers are hidden again each time it opens or unlocks.
   store.ui = { ...store.ui, expanded: Boolean(data.settings?.startExpanded), balanceShown: false, tab: tabFromHash(location.hash) };

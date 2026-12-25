@@ -55,7 +55,7 @@ export async function handleApi(req, res, { ledger, guard, phone, fetchLogo, ori
   try {
     const writes = req.method !== 'GET' && req.method !== 'HEAD';
     if (writes) {
-      // Only pages served by this Monee may change data.
+      // Only pages served by this monee may change data.
       if (!origins.has(req.headers.origin)) throw new HttpError(403, 'Invalid origin.');
       const type = req.headers['content-type']?.split(';')[0]?.trim().toLowerCase();
       // Requests without a body (Undo, Confirm, Delete…) need no content type.
@@ -73,7 +73,7 @@ export async function handleApi(req, res, { ledger, guard, phone, fetchLogo, ori
       allowed = true;
       if (r.method !== req.method) continue;
       if (!r.open && !guard.unlocked(req, { touch: true })) {
-        throw new HttpError(401, 'Monee is locked. Enter your password.', { locked: true });
+        throw new HttpError(401, 'monee is locked. Enter your password.', { locked: true });
       }
       if (r.localOnly && !req.local) {
         throw new HttpError(403, 'Change this on the computer that runs monee.');

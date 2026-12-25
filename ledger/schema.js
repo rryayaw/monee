@@ -285,7 +285,7 @@ export function migrate(db) {
   let version = db.prepare('PRAGMA user_version').get().user_version;
   if (version > SCHEMA_VERSION) {
     throw new Error(
-      `This ledger was saved by a newer version of Monee (schema ${version}). Update Monee to open it.`,
+      `This ledger was saved by a newer version of monee (schema ${version}). Update monee to open it.`,
     );
   }
   while (version < SCHEMA_VERSION) {

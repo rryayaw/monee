@@ -79,10 +79,10 @@ test('bad backups are refused and leave the ledger untouched', () => {
     broken.entries[0].category_id = 9999;
     assert.throws(() => t.ledger.backup.restore(JSON.stringify(broken)), /wrong-kind category/);
     assert.throws(() => t.ledger.backup.restore('{not json'), /valid JSON/);
-    assert.throws(() => t.ledger.backup.restore('{"format":"other"}'), /isn’t a Monee backup/);
+    assert.throws(() => t.ledger.backup.restore('{"format":"other"}'), /isn’t a monee backup/);
     assert.throws(
       () => t.ledger.backup.restore(JSON.stringify({ ...before, version: 3 })),
-      /newer Monee/,
+      /newer monee/,
     );
     const after = t.ledger.backup.export();
     delete before.exported_at;

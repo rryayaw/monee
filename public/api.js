@@ -1,4 +1,4 @@
-// Talks to the local Monee server. Every call returns parsed JSON or throws
+// Talks to the local monee server. Every call returns parsed JSON or throws
 // an ApiError carrying the server's message and per-field messages.
 
 export class ApiError extends Error {
@@ -11,7 +11,7 @@ export class ApiError extends Error {
   }
 }
 
-// Called when the server says Monee is locked (idle too long, or locked in
+// Called when the server says monee is locked (idle too long, or locked in
 // another tab), so the app can show the lock screen.
 let onLocked = () => {};
 export const whenLocked = (fn) => {
@@ -28,7 +28,7 @@ async function request(method, path, body) {
   try {
     res = await fetch(`/api${path}`, init);
   } catch {
-    throw new ApiError(0, 'Monee isn’t responding. Is it still running?');
+    throw new ApiError(0, 'monee isn’t responding. Is it still running?');
   }
   const data = await res.json().catch(() => null);
   if (!res.ok) {

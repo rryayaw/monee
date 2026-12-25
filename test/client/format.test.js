@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { money, convert, toAmountText, plainAmount, editText, amountWidth, shortDate, dayMonth, monthYear } from '../../public/format.js';
+import { money, convert, toAmountText, plainAmount, editText, amountWidth, shortDate, dayMonth, monthYear, compactNumber } from '../../public/format.js';
 
 const USD = { code: 'USD', symbol: '$', digits: 2 };
 const JPY = { code: 'JPY', symbol: '¥', digits: 0 };
@@ -81,4 +81,9 @@ test('amount width grows with the digits, less for marks', () => {
   assert.ok(amountWidth('21.020.000') > amountWidth('1,404.81'));
   assert.ok(amountWidth('1,404') < amountWidth('14045'));
   assert.equal(amountWidth(''), 0);
+});
+
+test('chart axes use short numbers in the chosen format', () => {
+  assert.deepEqual([0, 0.25, 50, 750, 1000, 1500, 20000000, 2.5e9].map((n) => compactNumber(n, 'us')), ['0', '0.25', '50', '750', '1K', '1.5K', '20M', '2.5B']);
+  assert.equal(compactNumber(1500000, 'eu'), '1,5M');
 });
