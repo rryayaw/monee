@@ -137,6 +137,15 @@ function stepCurrency() {
   ];
 }
 
+// Says so right away when an amount can't be read, rather than at the last step.
+function amountOk(name) {
+  const cur = currencyOf(draft.currency);
+  if (!draft[name].trim() || toAmountText(draft[name], draft.numberFormat, cur.digits) !== null) return true;
+  draft.errors = { [name]: `Enter an amount like ${money(150000, cur, draft.numberFormat, { symbol: false })}.` };
+  redraw();
+  return false;
+}
+
 function stepOpening() {
   const cur = currencyOf(draft.currency);
   return [
@@ -146,6 +155,7 @@ function stepOpening() {
       value: draft.opening,
       symbol: cur.symbol,
       digits: cur.digits,
+      numberFormat: draft.numberFormat,
       error: draft.errors.opening,
       onInput: (v) => {
         draft.opening = v;
@@ -158,12 +168,7 @@ function stepOpening() {
         label: 'Continue',
         kind: 'primary',
         onClick: () => {
-          if (draft.opening.trim() && toAmountText(draft.opening, draft.numberFormat, cur.digits) === null) {
-            draft.errors = { opening: `Enter an amount like ${money(150000, cur, draft.numberFormat, { symbol: false })}.` };
-            redraw();
-            return;
-          }
-          go(3);
+          if (amountOk('opening')) go(3);
         },
       }),
     ),
@@ -179,6 +184,7 @@ function stepAllowance() {
       value: draft.allowance,
       symbol: cur.symbol,
       digits: cur.digits,
+      numberFormat: draft.numberFormat,
       error: draft.errors.allowance,
       onInput: (v) => {
         draft.allowance = v;
@@ -216,6 +222,7 @@ const askPassword = () => !store.data.lock?.enabled;
 const stepCount = () => (askPassword() ? 4 : 3);
 
 function allowanceDone(withAllowance) {
+  if (withAllowance && !amountOk('allowance')) return;
   draft.withAllowance = withAllowance;
   if (askPassword()) go(4);
   else finish();

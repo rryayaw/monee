@@ -1,4 +1,4 @@
-import { money, toAmountText } from '../format.js';
+import { money, toAmountText, plainAmount, editText } from '../format.js';
 import { store } from '../store.js';
 
 // The ledger currency's details (symbol, digits) from the currency list.
@@ -11,12 +11,13 @@ export function fmt(amount, opts = {}) {
   return money(amount, ledgerCurrency(), store.data.settings.numberFormat, opts);
 }
 
-// Minor units → the editable text shown in amount inputs ("4.50").
-export function amountInputText(minor) {
-  const { digits } = ledgerCurrency();
-  const abs = Math.abs(minor);
-  return digits ? `${Math.floor(abs / 10 ** digits)}.${String(abs % 10 ** digits).padStart(digits, '0')}` : String(abs);
-}
+// Minor units → the editable text shown in amount inputs ("4.50", or "4,50"
+// when that's the chosen format). A purchase shows without its minus.
+export const amountInputText = (minor) => signedInputText(Math.abs(minor));
+
+// The same, keeping a minus: a starting balance can be below zero.
+export const signedInputText = (minor) =>
+  editText(plainAmount(minor, ledgerCurrency().digits), store.data.settings.numberFormat);
 
 // Typed text → API amount text, or the raw text so the server can explain the problem.
 export function amountForApi(text) {

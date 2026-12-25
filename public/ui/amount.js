@@ -1,8 +1,10 @@
 import { h } from './dom.js';
 import { nextId } from './controls.js';
+import { plainAmount, editText } from '../format.js';
+import { store } from '../store.js';
 
 // The big amount input with the currency symbol in front (Minimal/Value).
-export function amountField({ label = 'Amount', value, onInput, error, symbol, digits = 2, id = nextId('amount') }) {
+export function amountField({ label = 'Amount', value, onInput, error, symbol, digits = 2, numberFormat = store.data.settings?.numberFormat, id = nextId('amount') }) {
   const errorId = error ? `${id}-error` : null;
   return h(
     'div',
@@ -17,7 +19,7 @@ export function amountField({ label = 'Amount', value, onInput, error, symbol, d
         class: 'amount-input t-value',
         inputmode: 'decimal',
         autocomplete: 'off',
-        placeholder: digits ? '0.00' : '0',
+        placeholder: editText(plainAmount(0, digits), numberFormat),
         value: value ?? '',
         'aria-invalid': error ? 'true' : null,
         'aria-describedby': errorId,
