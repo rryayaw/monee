@@ -7,6 +7,7 @@ import { money, dayMonth, convert } from '../format.js';
 import { sectionHeader } from '../ui/rows.js';
 import { startLog, startRecurring } from './log.js';
 import { openRecurringSheet } from './recurring-sheet.js';
+import { openRecurringCalendar } from './history.js';
 import { openEntrySheet } from './entry-sheet.js';
 import { ICONS } from '../ui/icons.js';
 import { METRICS, SIGNED, metricValue, metricLabel, caption, homeMetrics } from './metrics.js';
@@ -337,6 +338,8 @@ function comingUp() {
           'Add rent, pay or subscriptions to see them before they’re due.',
           h('button', { type: 'button', class: 'btn btn-text', onclick: () => startRecurring() }, 'Add one in Log'),
         ),
+    items.length > 0 &&
+      h('div', null, h('button', { type: 'button', class: 'btn btn-text', onclick: openRecurringCalendar }, 'Open calendar →')),
   );
 }
 

@@ -42,7 +42,7 @@ export function load(slot, key, fetcher) {
   if (!entry || entry.key !== key) {
     const next = { key, value: entry?.value, loading: true };
     cache.set(slot, next);
-    fetcher()
+    next.done = fetcher()
       .then((value) => {
         if (cache.get(slot) === next) {
           next.value = value;
@@ -60,6 +60,9 @@ export function load(slot, key, fetcher) {
   }
   return entry;
 }
+
+// Drops a loaded value, so the next `load` asks again (after an error).
+export const forget = (slot) => cache.delete(slot);
 
 // Bump after any change to entries so lists reload.
 export const entriesChanged = (patch = {}) =>
