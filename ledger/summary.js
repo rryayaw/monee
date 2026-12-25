@@ -42,6 +42,12 @@ export function makeSummary(db, { getAccount, settings }) {
 
   const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000) + 1;
 
+  // Where History starts: entries can be older than the starting balance.
+  const firstDay = () => {
+    const { first } = db.prepare('SELECT MIN(day) AS first FROM entries WHERE deleted_at IS NULL').get();
+    return [getAccount()?.openingDay, first, today()].filter(Boolean).sort()[0];
+  };
+
   // Unused (or overspent) allowance from every finished period since the ledger began.
   function carriedOver(amount, startDay, firstDay, current) {
     let carried = 0;
@@ -92,6 +98,22 @@ export function makeSummary(db, { getAccount, settings }) {
       return { period: { start, end }, spentMonth: spent, earnedMonth: earned, netMonth: earned - spent };
     },
 
+    // The month before the one containing `day`, to compare with: up to the
+    // same point while that month is still going, all of it once it's over.
+    // Null when the ledger doesn't cover it from its first day.
+    before(day, now = today()) {
+      const startDay = settings.get().allowanceStartDay ?? 1;
+      const period = periodFor(day, startDay);
+      if (period.start > now) return null;
+      const last = periodFor(addDays(period.start, -1), startDay);
+      if (last.start < firstDay()) return null;
+      const whole = period.end <= now;
+      const same = addDays(last.start, daysBetween(period.start, now) - 1);
+      const end = whole || same > last.end ? last.end : same;
+      const { spent, earned } = sumBetween(last.start, end);
+      return { period: { start: last.start, end }, whole, spent, earned };
+    },
+
     // Totals per category for a period, biggest first, with each one's share (0–1).
     byCategory(kind, { start, end }) {
       const sign = kind === 'income' ? '>' : '<';
@@ -138,8 +160,8 @@ export function makeSummary(db, { getAccount, settings }) {
       const s = settings.get();
       const period = periodFor(day, s.allowanceStartDay ?? 1);
 
-      const { total, first } = db
-        .prepare('SELECT COALESCE(SUM(amount), 0) AS total, MIN(day) AS first FROM entries WHERE deleted_at IS NULL')
+      const { total } = db
+        .prepare('SELECT COALESCE(SUM(amount), 0) AS total FROM entries WHERE deleted_at IS NULL')
         .get();
       const month = sumBetween(period.start, period.end);
 
@@ -147,8 +169,7 @@ export function makeSummary(db, { getAccount, settings }) {
       return {
         currency: account.currency,
         period,
-        // Where History starts: entries can be older than the starting balance.
-        firstDay: [account.openingDay, first, today()].filter(Boolean).sort()[0],
+        firstDay: firstDay(),
         balance,
         spentMonth: month.spent,
         earnedMonth: month.earned,

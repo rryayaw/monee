@@ -17,10 +17,16 @@ route('GET', '/backup', ({ ledger, res }) => {
   download(res, 'application/json', `monee-backup-${today()}.json`, `${JSON.stringify(backup, null, 2)}\n`);
 }, { recentPassword: true });
 
-route('GET', '/export.csv', ({ ledger, res }) => {
-  const csv = ledger.backup.exportCsv();
+// Every entry, or with ?start=&end= (and q, type, categoryId) only those History shows.
+route('GET', '/export.csv', ({ ledger, query, res }) => {
+  const [start, end] = [query.get('start'), query.get('end')];
+  const some = ['start', 'end', 'q', 'type', 'categoryId'].some((k) => query.has(k));
+  if (some && !(start && end)) failFields({ start: 'Choose a start and end date.' });
+  const csv = ledger.backup.exportCsv(
+    some ? { start, end, q: query.get('q') ?? '', type: query.get('type') || 'all', categoryId: query.get('categoryId') || null } : {},
+  );
   if (csv === null) throw new HttpError(404, 'There’s nothing to export yet.');
-  download(res, 'text/csv', `monee-entries-${today()}.csv`, csv);
+  download(res, 'text/csv', `monee-entries-${some ? `${start}-to-${end}` : today()}.csv`, csv);
 }, { recentPassword: true });
 
 // The client reads the chosen file and sends its text as { json }.

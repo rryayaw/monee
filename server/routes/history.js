@@ -44,6 +44,7 @@ route('GET', '/summary', ({ ledger, query }) => {
       income: ledger.summary.byCategory('income', period),
     },
     dailySpend: ledger.summary.dailySpend(period),
+    before: ledger.summary.before(day),
   };
 });
 

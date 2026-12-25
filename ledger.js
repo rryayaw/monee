@@ -63,7 +63,7 @@ export function openLedger(dir) {
   const history = makeHistory(db);
   const logos = makeLogos(db, { getAccount, recurring });
   const calendar = makeCalendar(db, { getAccount, recurring, logos });
-  const backup = makeBackup(db);
+  const backup = makeBackup(db, { history });
   const lock = makeLock(db);
 
   return {

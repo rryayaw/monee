@@ -93,6 +93,22 @@ test('bad backups are refused and leave the ledger untouched', () => {
   }
 });
 
+test('CSV export can cover only some dates, a type, a category or a search', () => {
+  const t = filled();
+  try {
+    const titles = (filters) => t.ledger.backup.exportCsv(filters).trim().split('\r\n').slice(1).map((l) => l.split(',')[3]);
+    const all = { start: '2026-11-01', end: '2026-11-30' };
+    assert.deepEqual(titles(all), ['Kibble', 'Logo']);
+    assert.deepEqual(titles({ ...all, end: '2026-11-20' }), ['Kibble']);
+    assert.deepEqual(titles({ ...all, type: 'income' }), ['Logo']);
+    assert.deepEqual(titles({ ...all, q: 'big bag' }), ['Kibble']);
+    assert.throws(() => titles({ start: 'soon', end: '2026-11-30' }), (err) => Boolean(err.fields.start));
+    assert.throws(() => titles({ ...all, type: 'gifts' }), (err) => Boolean(err.fields.type));
+  } finally {
+    t.cleanup();
+  }
+});
+
 test('CSV export has title, category and note columns, oldest first', () => {
   const t = filled();
   try {

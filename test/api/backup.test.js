@@ -18,6 +18,12 @@ test('backup downloads, restores elsewhere, and CSV exports', async () => {
     const csv = await a.get('/api/export.csv');
     assert.match(csv.headers.get('content-type'), /text\/csv/);
     assert.match(csv.text, /Coffee/);
+    const { today } = state;
+    const some = await a.get(`/api/export.csv?start=${today}&end=${today}&type=income`);
+    assert.match(some.headers.get('content-disposition'), new RegExp(`monee-entries-${today}-to-${today}\\.csv`));
+    assert.doesNotMatch(some.text, /Coffee/);
+    assert.equal((await a.get('/api/export.csv?type=income')).status, 422, 'filters need dates');
+    assert.equal((await a.get('/api/export.csv?start=x&end=y')).status, 422);
 
     assert.equal((await b.get('/api/backup')).status, 404);
     const restored = await b.post('/api/restore', { json: backup.text });
