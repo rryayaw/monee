@@ -45,8 +45,12 @@ export function heatLevels(spentByDay) {
   );
 }
 
-export function letterTile({ title, income }, cls) {
-  return h('span', { class: ['tile', income ? 'tile-in' : `tint-${tintFor(title)}`, cls], 'aria-hidden': 'true' }, initials(title));
+// `logo` is the company whose saved logo covers the letters, when there is one.
+// The letters stay underneath in case it can't be shown.
+export function letterTile({ title, income, logo }, cls) {
+  const image = logo && h('img', { class: 'tile-logo', src: `/api/logos/${logo}`, alt: '', decoding: 'sync', draggable: false });
+  image?.addEventListener('error', () => image.remove());
+  return h('span', { class: ['tile', income ? 'tile-in' : `tint-${tintFor(title)}`, cls], 'aria-hidden': 'true' }, initials(title), image);
 }
 
 const CHECK = 'M3 8.5 6.5 12 13 4.5';
@@ -71,7 +75,8 @@ function dayCell(day, { month, today, cell, selected, onSelect }) {
       'aria-label': `${n} ${monthYear(day).split(' ')[0]}${isToday ? ', today' : ''}: ${cell.label}`,
       onclick: () => !flipping() && onSelect(day),
     },
-    second && letterTile(second, 'tile-second'),
+    // only a coloured edge behind the first, so no logo
+    second && letterTile({ ...second, logo: null }, 'tile-second'),
     first ? [letterTile(first), h('span', { class: 'cal-badge' }, cell.done && checkIcon(8), n)] : number,
   );
 }

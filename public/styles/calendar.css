@@ -21,6 +21,17 @@
   box-shadow: inset 0 0 0 1px rgba(17, 17, 17, 0.09);
 }
 
+/* A company's logo, over its letters */
+.tile-logo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--surface);
+  object-fit: cover;
+}
+
 .tint-0 { background: #ece4d6; }
 .tint-1 { background: #dfe7dc; }
 .tint-2 { background: #efdfdc; }
