@@ -241,6 +241,7 @@ export function makeBackup(db) {
         for (const t of ['entries', 'recurring', 'rates', 'categories', 'settings', 'account']) {
           db.exec(`DELETE FROM ${t}`);
         }
+        db.exec('DELETE FROM logos; DELETE FROM logo_access');
         seedCategories(db);
         db.exec('COMMIT');
       } catch (err) {

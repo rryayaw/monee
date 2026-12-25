@@ -235,6 +235,24 @@ export const MIGRATIONS = [
     `);
     linkRecurringEntries(db);
   },
+
+  // 15: company logos for recurring items, off until turned on (a row in
+  //     logo_access), and the ones saved so far. A row without an image is a
+  //     site that had none to use.
+  (db) => {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS logo_access (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        turned_on_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS logos (
+        domain TEXT PRIMARY KEY,
+        type TEXT,
+        image BLOB,
+        tried_at TEXT NOT NULL
+      );
+    `);
+  },
 ];
 
 // Older entries don't say whether they came from a recurring item. Confirming

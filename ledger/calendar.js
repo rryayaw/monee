@@ -20,7 +20,7 @@ const lastDay = (month) => {
 // The two calendars in the History tab, one calendar month at a time.
 // History is what happened, without bills that came from a recurring item;
 // Recurring is those bills and pay, confirmed and still to come.
-export function makeCalendar(db, { getAccount, recurring }) {
+export function makeCalendar(db, { getAccount, recurring, logos }) {
   function parseMonth(month, latest) {
     const value = month ?? monthOf(today());
     if (typeof value !== 'string' || !/^\d{4}-\d{2}$/.test(value) || !isValidDay(`${value}-01`)) {
@@ -76,6 +76,7 @@ export function makeCalendar(db, { getAccount, recurring }) {
       const m = parseMonth(month, last);
       const [start, end] = [`${m}-01`, lastDay(m)];
 
+      const logoFor = logos.finder();
       const items = db
         .prepare(
           `SELECT e.*, c.name AS category_name, r.cadence
@@ -96,6 +97,7 @@ export function makeCalendar(db, { getAccount, recurring }) {
             amount: Math.abs(entry.amount),
             cadence: row.cadence ?? null,
             next: false,
+            logo: logoFor(entry.title),
             entry,
           };
         });
@@ -114,6 +116,7 @@ export function makeCalendar(db, { getAccount, recurring }) {
             amount: r.amount,
             cadence: r.cadence,
             next: day === r.nextDay,
+            logo: logoFor(r.title),
             entry: null,
           };
           if (day >= start) items.push(due);
