@@ -100,6 +100,30 @@ test('an item due in the future is logged today when confirmed early', () => {
   }
 });
 
+test('confirming with another amount or date changes only that one', () => {
+  const { ledger, cleanup } = setUp();
+  try {
+    const item = rent(ledger);
+    const { entry, item: after } = ledger.recurring.confirm(item.id, { amount: '912.50', day: '2026-02-03' });
+    assert.equal(entry.amount, -91250);
+    assert.equal(entry.day, '2026-02-03');
+    assert.equal(after.amount, 90000, 'the item keeps its usual amount');
+    assert.equal(after.nextDay, '2026-02-28', 'and moves on from its due date, not the day it was paid');
+    const [due] = ledger.calendar.recurring({ month: '2026-01' }).items;
+    assert.equal(due.status, 'confirmed');
+    assert.equal(due.day, '2026-01-31');
+
+    const before = ledger.summary.get().balance;
+    for (const [bad, field] of [[{ amount: '0' }, 'amount'], [{ amount: 'lots' }, 'amount'], [{ day: '2999-01-01' }, 'day'], [{ day: 'soon' }, 'day']]) {
+      assert.throws(() => ledger.recurring.confirm(item.id, bad), (err) => Boolean(err.fields[field]));
+    }
+    assert.equal(ledger.summary.get().balance, before);
+    assert.equal(ledger.recurring.get(item.id).nextDay, '2026-02-28');
+  } finally {
+    cleanup();
+  }
+});
+
 test('skip, pause, resume, edit and remove', () => {
   const { ledger, cleanup } = setUp();
   try {

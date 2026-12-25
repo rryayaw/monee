@@ -8,6 +8,7 @@ import { ledgerCurrency, fmt, amountForApi, amountInputText, categoryOptions, no
 import { sectionHeader, entryRow, entryMeta } from '../ui/rows.js';
 import { dayMonth, plainAmount } from '../format.js';
 import { openRecurringSheet, recurringFields, cadenceLabel, nextMonth } from './recurring-sheet.js';
+import { openRecurringItem } from './due-sheet.js';
 import { openCategoriesSheet } from './categories-sheet.js';
 
 const KINDS = [
@@ -305,19 +306,27 @@ async function dueAgain(item, patch = {}) {
   toast(`${item.title} is due again`);
 }
 
-export async function confirmItem(item) {
+// Logs a due bill or pay. `changes` ({ amount, day }) are for this one only;
+// a problem with those is thrown, for the sheet they were typed in.
+export async function confirmItem(item, changes) {
   try {
-    const res = await api.confirmRecurring(item.id);
+    const res = await api.confirmRecurring(item.id, changes);
+    const { entry } = res;
+    const { today } = store.data;
     entriesChanged({ summary: res.summary, recurring: res.recurring });
-    toast(`${item.title} ${item.kind === 'income' ? 'received' : 'paid'} · ${fmt(res.entry.amount, { signed: res.entry.amount > 0 })}`, {
+    const dated = entry.day === today ? '' : `, dated ${dayMonth(entry.day, Number(today.slice(0, 4)))}`;
+    toast(`${item.title} ${item.kind === 'income' ? 'received' : 'paid'} · ${fmt(entry.amount, { signed: entry.amount > 0 })}${dated}`, {
       action: 'Undo',
       onAction: async () => {
-        const undone = await api.deleteEntry(res.entry.id);
+        const undone = await api.deleteEntry(entry.id);
         await dueAgain(item, { summary: undone.summary });
       },
     });
+    return true;
   } catch (err) {
+    if (changes && Object.keys(err.fields ?? {}).length) throw err;
     toast(err.message);
+    return false;
   }
 }
 
@@ -327,12 +336,27 @@ export async function skipItem(item) {
     const res = await api.skipRecurring(item.id);
     entriesChanged({ recurring: res.recurring });
     toast(`${item.title} skipped`, { action: 'Undo', onAction: () => dueAgain(item) });
+    return true;
   } catch (err) {
     toast(err.message);
+    return false;
   }
 }
 
-// Recurring items: due ones get a Confirm button. Tapping a row edits it.
+export const confirmButton = (item) =>
+  h(
+    'button',
+    {
+      type: 'button',
+      class: 'btn btn-pill confirm-btn',
+      'aria-label': `Confirm ${item.title} ${item.kind === 'income' ? 'received' : 'paid'}`,
+      onclick: () => confirmItem(item),
+    },
+    'Confirm',
+  );
+
+// Recurring items: due ones get a Confirm button. Tapping one that's due
+// offers another amount, another date or skipping; any other opens to edit.
 export function recurringList({ limit } = {}) {
   const items = store.data.recurring ?? [];
   const { today } = store.data;
@@ -363,19 +387,10 @@ export function recurringList({ limit } = {}) {
               { class: 'recurring-item' },
               entryRow(
                 { title: item.title, amount: signed },
-                { currency, numberFormat, meta, onOpen: () => openRecurringSheet(item) },
+                { currency, numberFormat, meta, onOpen: () => openRecurringItem(item) },
               ),
               item.due &&
-                h(
-                  'button',
-                  {
-                    type: 'button',
-                    class: 'btn btn-pill confirm-btn',
-                    'aria-label': `Confirm ${item.title} ${item.kind === 'income' ? 'received' : 'paid'}`,
-                    onclick: () => confirmItem(item),
-                  },
-                  'Confirm',
-                ),
+                confirmButton(item),
             );
           }),
         )

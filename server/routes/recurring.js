@@ -28,7 +28,8 @@ route('POST', `/recurring/${ID}/skip`, ({ ledger, params }) =>
 );
 
 // Confirming is the only step that touches the balance, so it also returns the summary.
-route('POST', `/recurring/${ID}/confirm`, ({ ledger, params }) => {
-  const { entry, item } = ledger.recurring.confirm(params.id);
+// Optional { amount, day } change just this one.
+route('POST', `/recurring/${ID}/confirm`, ({ ledger, params, body }) => {
+  const { entry, item } = ledger.recurring.confirm(params.id, { amount: body.amount, day: body.day });
   return { entry, item, recurring: ledger.recurring.list(), summary: ledger.summary.get() };
 });

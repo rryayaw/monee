@@ -5,8 +5,8 @@ import { spendChart } from '../ui/chart.js';
 import { api } from '../api.js';
 import { money, dayMonth, convert, amountWidth } from '../format.js';
 import { sectionHeader } from '../ui/rows.js';
-import { startLog, startRecurring } from './log.js';
-import { openRecurringSheet } from './recurring-sheet.js';
+import { startLog, startRecurring, confirmButton } from './log.js';
+import { openRecurringItem } from './due-sheet.js';
 import { openRecurringCalendar } from './history.js';
 import { openEntrySheet } from './entry-sheet.js';
 import { ICONS } from '../ui/icons.js';
@@ -308,11 +308,13 @@ function overview() {
 
 const daysUntil = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / 86400000);
 
-// The next few recurring items. Expected money, not counted until confirmed.
+// The next few recurring items, and every one that's due (up to five).
+// Expected money, not counted until confirmed.
 function comingUp() {
   const { today } = store.data;
   const thisYear = Number(today.slice(0, 4));
-  const items = (store.data.recurring ?? []).filter((r) => r.active).slice(0, 3);
+  const active = (store.data.recurring ?? []).filter((r) => r.active);
+  const items = active.slice(0, Math.min(5, Math.max(3, active.filter((r) => r.due).length)));
   return h(
     'section',
     { class: 'stack', 'aria-labelledby': 'coming-up' },
@@ -325,16 +327,24 @@ function comingUp() {
             const days = daysUntil(today, r.nextDay);
             const badge = days < 0 ? 'overdue' : days === 0 ? 'today' : days <= 7 ? `${days} ${days === 1 ? 'day' : 'days'}` : null;
             const signed = r.kind === 'purchase' ? -r.amount : r.amount;
+            // the year only when it's far enough away to need it
+            const date = dayMonth(r.nextDay, days > 300 ? thisYear : undefined);
             return h(
               'li',
-              null,
+              { class: 'upcoming-item' },
               h(
                 'button',
-                { type: 'button', class: 'upcoming-row', onclick: () => openRecurringSheet(r) },
-                h('span', { class: 'upcoming-date' }, dayMonth(r.nextDay, thisYear)),
-                h('span', { class: 'upcoming-title' }, r.title, badge && h('span', { class: 'badge' }, badge)),
+                { type: 'button', class: ['upcoming-row', r.due && 'is-due'], onclick: () => openRecurringItem(r) },
+                h('span', { class: 'upcoming-date' }, date, r.due && h('span', { class: 'row-meta' }, badge)),
+                h(
+                  'span',
+                  { class: 'upcoming-title' },
+                  h('span', { class: 'row-title' }, r.title),
+                  badge && !r.due && h('span', { class: 'badge' }, badge),
+                ),
                 h('span', { class: ['row-amount', signed > 0 && 'money-in'] }, fmt(signed, { signed: signed > 0 })),
               ),
+              r.due && confirmButton(r),
             );
           }),
         )

@@ -18,6 +18,14 @@ test('recurring items: add, confirm, skip, pause, resume, edit and delete', asyn
     assert.equal(confirmed.json.item.nextDay, '2026-12-01');
     assert.equal(confirmed.json.summary.balance, 100000 - 90000);
 
+    const changed = await api.post(`/api/recurring/${id}/confirm`, { amount: '880.50', day: '2026-12-02' });
+    assert.equal(changed.json.entry.amount, -88050);
+    assert.equal(changed.json.entry.day, '2026-12-02');
+    assert.equal(changed.json.item.amount, 90000);
+    await api.del(`/api/entries/${changed.json.entry.id}`);
+    await api.patch(`/api/recurring/${id}`, { ...changed.json.item, amount: '900', nextDay: '2026-12-01' });
+    assert.ok((await api.post(`/api/recurring/${id}/confirm`, { amount: '-1' })).json.error.fields.amount);
+
     assert.equal((await api.post(`/api/recurring/${id}/skip`)).json.item.nextDay, '2027-01-01');
     assert.equal((await api.post(`/api/recurring/${id}/pause`)).json.item.active, false);
     assert.equal((await api.post(`/api/recurring/${id}/confirm`)).status, 422);

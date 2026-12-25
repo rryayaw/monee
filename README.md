@@ -115,7 +115,7 @@ monee is a binder with four tabs. On a computer, each has a compact layout and a
 | Tab | What it's for |
 | :--- | :--- |
 | **Home** | Your numbers up front, quick Purchase and Income buttons, what's coming up, a daily spending chart against your allowance, and your latest entries. |
-| **Log** | Add a purchase or income with a category, date, time and note, or switch to **Recurring** to add rent, pay or a subscription. Confirm recurring items when they're paid, and edit or undo anything you logged today. |
+| **Log** | Add a purchase or income with a category, date, time and note, or switch to **Recurring** to add rent, pay or a subscription. Confirm recurring items when they're paid, with another amount or date if this one was different, and edit or undo anything you logged today. |
 | **History** | Two calendars. **History** shades each day by what you spent, leaving recurring bills out, and marks income. **Recurring** shows bills and pay: confirmed, overdue and still to come, up to two years ahead, with company logos if you [turn them on](#company-logos). **More detail** has everything for any month or date range, with totals, categories, search, filters and CSV export. |
 | **Settings** | Four sections: **Money** (currency and rates, starting balance, monthly allowance, categories), **Display** (hide balance, Home numbers), **Security** (app password, lock timer, phone access) and **Data** (CSV export, backup, restore, delete all). |
 
@@ -146,7 +146,7 @@ Recurring items show as tiles with two letters. To see logos for companies like 
 ### How the money works
 
 - **Your starting balance isn't income** - it sets your balance without inflating your monthly totals.
-- **Recurring items wait for you** - rent and pay show as coming up and only change your balance once you tap Confirm.
+- **Recurring items wait for you** - rent and pay show as coming up and only change your balance once you tap Confirm, on Home or in Log.
 - **Categories are yours** - sensible defaults are included. Add, rename, reorder or remove them; removed ones move their entries to Other.
 - **One currency per ledger** - changing it converts every amount at a rate you confirm first. Rates are typed in by you and dated when saved.
 - **Mistakes are fixable** - deleting can be undone, and a backup can be restored at any time.
