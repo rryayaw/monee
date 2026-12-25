@@ -6,6 +6,9 @@ const withSummary = (ledger, entry) => ({ entry, summary: ledger.summary.get() }
 
 route('POST', '/entries', ({ ledger, body }) => withSummary(ledger, ledger.entries.create(body)));
 
+// ?kind=purchase|income: earlier titles, for Log's suggestions.
+route('GET', '/entries/titles', ({ ledger, query }) => ({ titles: ledger.entries.titles({ kind: query.get('kind') }) }));
+
 route('GET', '/entries/(?<id>[0-9]+)', ({ ledger, params }) => {
   const entry = ledger.entries.get(params.id);
   if (!entry) throw new HttpError(404, 'That entry no longer exists.');

@@ -52,6 +52,32 @@ test('income is positive, and a missing category or title falls back sensibly', 
   }
 });
 
+test('earlier titles come back once each, newest first, with their last category and amount', () => {
+  const { ledger, cleanup } = setUp();
+  try {
+    const food = catId(ledger, 'purchase', 'Food & drink');
+    const fun = catId(ledger, 'purchase', 'Fun');
+    const add = (title, amount, day, categoryId, kind = 'purchase') => ledger.entries.create({ kind, title, amount, day, categoryId });
+    add('Coffee', '3', '2026-01-05', food);
+    add('coffee', '3.50', '2026-02-05', fun);
+    add('Cinema', '12', '2026-01-20', fun);
+    add('', '9', '2026-03-01', null); // called "Other": nothing was typed or chosen
+    add('Pay', '900', '2026-01-25', null, 'income');
+    const gone = add('Mistake', '1', '2026-03-02', food);
+    ledger.entries.remove(gone.id);
+
+    assert.deepEqual(ledger.entries.titles({ kind: 'purchase' }), [
+      { title: 'coffee', categoryId: fun, amount: 350 },
+      { title: 'Cinema', categoryId: fun, amount: 1200 },
+    ]);
+    assert.deepEqual(ledger.entries.titles({ kind: 'income' }).map((t) => t.title), ['Pay']);
+    assert.throws(() => ledger.entries.titles({ kind: 'transfer' }), (err) => Boolean(err.fields.kind));
+    assert.throws(() => ledger.entries.titles(), (err) => Boolean(err.fields.kind));
+  } finally {
+    cleanup();
+  }
+});
+
 test('invalid input is rejected with a message per field', () => {
   const { ledger, cleanup } = setUp();
   try {

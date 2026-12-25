@@ -53,3 +53,18 @@ test('invalid entries come back as 422 with field messages', async () => {
     await api.close();
   }
 });
+
+test('earlier titles are listed per kind, and an unknown kind is refused', async () => {
+  const api = await ready();
+  try {
+    const { today } = (await api.get('/api/state')).json;
+    await api.post('/api/entries', { kind: 'purchase', amount: '4.50', title: 'Coffee', day: today });
+    const { json } = await api.get('/api/entries/titles?kind=purchase');
+    assert.deepEqual(json.titles.map((t) => [t.title, t.amount]), [['Coffee', 450]]);
+    assert.deepEqual((await api.get('/api/entries/titles?kind=income')).json.titles, []);
+    assert.equal((await api.get('/api/entries/titles')).status, 422);
+    assert.equal((await api.get('/api/entries/titles?kind=nope')).status, 422);
+  } finally {
+    await api.close();
+  }
+});

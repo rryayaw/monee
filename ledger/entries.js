@@ -5,6 +5,7 @@ import { isValidDay, today } from './dates.js';
 export const ENTRY_KINDS = new Set(['purchase', 'income']);
 const MAX_TITLE = 60;
 const MAX_NOTE = 200;
+const MOST_TITLES = 300;
 
 const SELECT = `
   SELECT e.id, e.day, e.time, e.amount, e.title, e.note, e.category_id, e.created_at, e.deleted_at,
@@ -94,6 +95,27 @@ export function makeEntries(db, { categories, getAccount }) {
   }
 
   return {
+    // What was logged before, newest first: each title once, with the category
+    // and amount it had last time. Entries called "Other" for
+    // want of a title and a category are left out.
+    titles({ kind } = {}) {
+      if (!ENTRY_KINDS.has(kind)) failFields({ kind: 'Choose Purchase or Income.' });
+      return db
+        .prepare(
+          `SELECT e.title, e.category_id, ABS(e.amount) AS amount,
+                  MAX(e.day || COALESCE(e.time, '00:00') || printf('%012d', e.id)) AS last
+             FROM entries e
+             LEFT JOIN categories c ON c.id = e.category_id
+            WHERE e.deleted_at IS NULL AND ${kind === 'income' ? 'e.amount > 0' : 'e.amount < 0'}
+              AND NOT (e.category_id = ? AND e.title = c.name)
+            GROUP BY LOWER(e.title)
+            ORDER BY last DESC
+            LIMIT ${MOST_TITLES}`,
+        )
+        .all(categories.otherId(kind))
+        .map((row) => ({ title: row.title, categoryId: row.category_id, amount: row.amount }));
+    },
+
     get(id) {
       const n = parsePositiveId(id);
       return n ? find(n) : null;
