@@ -39,6 +39,7 @@ export function openCurrencySheet() {
       dirty = false;
       errors = {};
       toast('Rates saved');
+      return true;
     } catch (err) {
       errors = err.fields ?? {};
       if (!Object.keys(errors).length) toast(err.message);
@@ -192,7 +193,7 @@ export function openCurrencySheet() {
               label: 'Add',
               kind: 'text',
               onClick: () => {
-                if (!adding) return;
+                if (!adding) return document.getElementById('rate-add')?.focus();
                 rates.push({ code: adding, perUnit: '' });
                 const code = adding;
                 adding = '';
@@ -227,7 +228,7 @@ export function openCurrencySheet() {
               ),
             ),
           ),
-        h('div', { class: 'sheet-footer' }, button({ label: 'Done', kind: 'primary', onClick: () => sheet.close() })),
+        h('div', { class: 'sheet-footer' }, button({ label: 'Done', kind: 'primary', onClick: async () => (!dirty || (await saveRates())) && sheet.close() })),
       ];
     },
   });
