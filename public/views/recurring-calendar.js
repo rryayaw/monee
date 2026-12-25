@@ -8,6 +8,7 @@ import { button } from '../ui/controls.js';
 import { firstDay, letterTile, checkIcon } from '../ui/calendar.js';
 import { makeMonthView, monthTotal } from './month-view.js';
 import { cadenceLabel, openRecurringSheet } from './recurring-sheet.js';
+import { openRecurringItem } from './due-sheet.js';
 import { openEntrySheet } from './entry-sheet.js';
 import { getMissingLogos } from './logos.js';
 import { confirmItem, skipItem, startRecurring } from './log.js';
@@ -47,7 +48,7 @@ function row(item, { actions = false } = {}) {
   const meta = [shortDate(item.day), item.status === 'overdue' && 'overdue', item.cadence && cadenceLabel(item.cadence).toLowerCase()]
     .filter(Boolean)
     .join(' · ');
-  const open = item.entry ? () => openEntrySheet(item.entry) : source ? () => openRecurringSheet(source) : null;
+  const open = item.entry ? () => openEntrySheet(item.entry) : source ? () => (item.next ? openRecurringItem(source) : openRecurringSheet(source)) : null;
   const text = [
     letterTile({ title: item.title, income: isIncome(item), logo: item.logo }, 'tile-row'),
     h('span', { class: 'row-text' }, h('span', { class: 'row-title' }, item.title), h('span', { class: 'row-meta' }, meta)),

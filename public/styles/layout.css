@@ -526,14 +526,22 @@
   background: var(--ink-strong);
 }
 
-.upcoming-row {
-  display: grid;
-  grid-template-columns: 52px 1fr auto;
+.upcoming-item {
+  display: flex;
   align-items: center;
   gap: 12px;
-  width: 100%;
-  padding: 7px 0;
   border-bottom: 1px solid var(--rule);
+}
+
+.upcoming-row {
+  display: grid;
+  grid-template-columns: minmax(52px, auto) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  padding: 7px 0;
   text-align: left;
   font: var(--body);
 }
@@ -544,6 +552,28 @@
 
 .upcoming-date {
   color: var(--muted);
+  white-space: nowrap;
+}
+
+/* Something due says so under its date */
+.upcoming-date .row-meta {
+  display: block;
+}
+
+/* and on phones its amount goes under its name, leaving room for Confirm */
+@media (max-width: 560px) {
+  .upcoming-row.is-due {
+    grid-template-columns: minmax(52px, auto) minmax(0, 1fr);
+    row-gap: 1px;
+  }
+
+  .upcoming-row.is-due .upcoming-date {
+    grid-row: span 2;
+  }
+
+  .upcoming-row.is-due .row-amount {
+    justify-self: start;
+  }
 }
 
 .upcoming-title {
@@ -554,6 +584,7 @@
 }
 
 .badge {
+  flex: none;
   padding: 1px 6px;
   border: 1px solid var(--rule);
   border-radius: 4px;
