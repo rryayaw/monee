@@ -50,7 +50,7 @@ async function readJson(req, maxBytes) {
   }
 }
 
-export async function handleApi(req, res, { ledger, guard, phone, origins, pathname, searchParams }) {
+export async function handleApi(req, res, { ledger, guard, phone, fetchLogo, origins, pathname, searchParams }) {
   try {
     const writes = req.method !== 'GET' && req.method !== 'HEAD';
     if (writes) {
@@ -81,7 +81,7 @@ export async function handleApi(req, res, { ledger, guard, phone, origins, pathn
         throw new HttpError(403, 'Enter your password to continue.', { reauth: true });
       }
       const body = writes ? await readJson(req, r.maxBytes) : {};
-      const data = await r.handler({ ledger, guard, phone, params: match.groups ?? {}, query: searchParams, body, req, res });
+      const data = await r.handler({ ledger, guard, phone, fetchLogo, params: match.groups ?? {}, query: searchParams, body, req, res });
       if (!res.headersSent) sendJson(res, 200, data ?? { ok: true });
       return;
     }
