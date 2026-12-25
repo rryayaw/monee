@@ -329,8 +329,8 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 27px;
-  padding: 4px 10px 4px 11px;
+  min-height: 32px;
+  padding: 4px 10px 4px 12px;
   border: 1px solid var(--rule);
   border-radius: var(--pill);
   background: var(--surface);
@@ -451,15 +451,15 @@
 
 .swipe-dots {
   display: flex;
-  margin-left: -6px;
+  margin-left: -9px;
 }
 
 /* A wide hit area around a small dot; the current one stretches into a pill */
 .swipe-dot {
   display: grid;
   place-items: center;
-  height: 20px;
-  padding: 0 3px;
+  height: 32px;
+  padding: 0 9px;
   border: 0;
   background: none;
 }
@@ -658,9 +658,13 @@
   gap: 10px;
 }
 
+.chart-box {
+  position: relative;
+  min-height: 170px;
+}
+
 .chart {
-  width: 100%;
-  height: auto;
+  display: block;
   overflow: visible;
 }
 
@@ -686,6 +690,45 @@
   stroke: var(--muted);
   stroke-width: 1.2;
   stroke-dasharray: 4 3;
+}
+
+.chart-value {
+  font: var(--axis);
+  font-weight: 500;
+  fill: var(--ink);
+}
+
+/* The gap in a bar that's cut short */
+.chart-cut {
+  stroke: var(--surface);
+  stroke-width: 3;
+}
+
+.chart-tip {
+  position: absolute;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 5px 9px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+  box-shadow: 0 4px 14px rgba(17, 17, 17, 0.1);
+  font: var(--caption);
+  color: var(--muted);
+  text-align: center;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.chart-tip[hidden] {
+  display: none;
+}
+
+.chart-tip strong {
+  font: var(--body-medium);
+  color: var(--ink);
 }
 
 .chart-legend {
@@ -1048,10 +1091,19 @@ button.setting-row:hover {
   font: var(--label);
   color: var(--muted);
   white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The row's name stays whole; a long value is cut short instead */
+button.setting-row .setting-text {
+  flex: 1 0 auto;
 }
 
 .chevron {
   display: inline-flex;
+  flex: none;
   color: var(--muted);
 }
 

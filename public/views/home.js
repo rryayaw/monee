@@ -3,14 +3,14 @@ import { store } from '../store.js';
 import { ledgerCurrency, fmt, load, numbersHidden, MASK } from './common.js';
 import { spendChart } from '../ui/chart.js';
 import { api } from '../api.js';
-import { money, dayMonth, convert, amountWidth } from '../format.js';
+import { money, compactNumber, dayMonth, convert, amountWidth } from '../format.js';
 import { sectionHeader } from '../ui/rows.js';
 import { startLog, startRecurring, confirmButton } from './log.js';
 import { openRecurringItem } from './due-sheet.js';
 import { openRecurringCalendar } from './history.js';
 import { openEntrySheet } from './entry-sheet.js';
 import { ICONS } from '../ui/icons.js';
-import { METRICS, SIGNED, metricValue, metricLabel, caption, homeMetrics } from './metrics.js';
+import { METRICS, SIGNED, metricValue, metricLabel, shownMetric, caption, homeMetrics } from './metrics.js';
 import { openHomeNumbersSheet } from './home-numbers-sheet.js';
 
 export { METRICS, metricValue };
@@ -28,7 +28,7 @@ function bigValue(id, s) {
       h('span', { class: 'visually-hidden' }, 'Hidden'),
     );
   }
-  const value = metricValue(id, s);
+  const { value } = shownMetric(id, s);
   if (value === null) return h('p', { class: 'big-value t-display muted' }, '—');
   const { numberFormat } = store.data.settings;
   const number = money(value, currency, numberFormat, { signed: SIGNED.has(id), symbol: false });
@@ -52,7 +52,7 @@ function convertedLine(id, s) {
   const { rates, currencies, settings } = store.data;
   const code = rates.showConverted;
   const rate = rates.rates.find((r) => r.code === code);
-  const value = metricValue(id, s);
+  const { value } = shownMetric(id, s);
   if (!rate || value === null || numbersHidden()) return null;
   const target = currencies.find((c) => c.code === code);
   const amount = convert(value, ledgerCurrency().digits, target.digits, rate.perUnit);
@@ -110,8 +110,11 @@ function bigBlock(id, s) {
   ];
 }
 
+// Its name; the plain one while hidden, so it doesn't give anything away.
+const nameOf = (id, s) => (numbersHidden() ? metricLabel(id) : shownMetric(id, s).label);
+
 const smallText = (id, s) => {
-  const v = metricValue(id, s);
+  const v = shownMetric(id, s).value;
   return v === null ? '—' : fmt(v, { signed: SIGNED.has(id) && v !== 0 });
 };
 
@@ -120,7 +123,7 @@ const widest = (list, s) => ({ '--ems': Math.max(...list.map((id) => amountWidth
 
 // A smaller number: its label and value, for Spotlight and Tiles.
 function smallNumber(id, s, size) {
-  const v = metricValue(id, s);
+  const { label, value: v } = shownMetric(id, s);
   if (numbersHidden()) {
     return h(
       'div',
@@ -134,7 +137,7 @@ function smallNumber(id, s, size) {
   return h(
     'div',
     { class: ['num', `num-${size}`] },
-    h('span', { class: 't-caption muted num-label' }, metricLabel(id)),
+    h('span', { class: 't-caption muted num-label' }, label),
     h('span', { class: ['num-value', positive && 'money-in', v === null && 'muted'] }, smallText(id, s)),
     size === 'tile' && h('span', { class: 't-caption muted num-caption' }, caption(id, s)),
   );
@@ -149,7 +152,7 @@ let saveFocusTimer;
 // on is saved, so Home opens on it next time.
 function swipeNumbers(list, s) {
   let index = Math.max(0, list.indexOf(store.data.settings.homeFocus));
-  const chip = numbersChip(metricLabel(list[index]));
+  const chip = numbersChip(nameOf(list[index], s));
   const label = chip.querySelector('.metric-btn-label');
 
   const track = h(
@@ -164,7 +167,7 @@ function swipeNumbers(list, s) {
     list.map((id, i) =>
       h(
         'div',
-        { class: 'swipe-slide', role: 'group', 'aria-roledescription': 'slide', 'aria-label': `${i + 1} of ${list.length}: ${metricLabel(id)}` },
+        { class: 'swipe-slide', role: 'group', 'aria-roledescription': 'slide', 'aria-label': `${i + 1} of ${list.length}: ${nameOf(id, s)}` },
         bigBlock(id, s),
       ),
     ),
@@ -173,7 +176,7 @@ function swipeNumbers(list, s) {
     h('button', {
       type: 'button',
       class: 'swipe-dot',
-      'aria-label': `Show ${metricLabel(id)}`,
+      'aria-label': `Show ${nameOf(id, s)}`,
       'aria-current': i === index ? 'true' : null,
       onclick: () => go(i),
     }),
@@ -188,7 +191,7 @@ function swipeNumbers(list, s) {
     if (i === index) return;
     index = i;
     dots.forEach((d, n) => (n === i ? d.setAttribute('aria-current', 'true') : d.removeAttribute('aria-current')));
-    label.textContent = metricLabel(list[i]);
+    label.textContent = nameOf(list[i], s);
   }
   // …and the position is saved once it comes to rest. No redraw: only the
   // stored setting changes, so nothing interrupts the next swipe.
@@ -275,7 +278,7 @@ function numbers(s) {
       return h(
         'div',
         { class: 'big' },
-        numbersChip(metricLabel(main)),
+        numbersChip(nameOf(main, s)),
         bigBlock(main, s),
         h('div', { class: ['num-row', rest.length % 3 === 1 && rest.length > 1 && 'by-two'], style: widest(rest, s) }, rest.map((id) => smallNumber(id, s, 'small'))),
       );
@@ -287,7 +290,7 @@ function numbers(s) {
         h('div', { class: 'num-tiles', style: widest(list, s) }, list.map((id) => smallNumber(id, s, 'tile'))),
       );
     default:
-      return h('div', { class: 'big' }, numbersChip(metricLabel(main)), bigBlock(main, s));
+      return h('div', { class: 'big' }, numbersChip(nameOf(main, s)), bigBlock(main, s));
   }
 }
 
@@ -300,8 +303,8 @@ function overview() {
     h(
       'div',
       { class: 'quick-actions' },
-      h('button', { type: 'button', class: 'action action-primary', onclick: () => startLog('purchase') }, 'Purchase'),
-      h('button', { type: 'button', class: 'action', onclick: () => startLog('income') }, 'Income'),
+      h('button', { type: 'button', class: 'action action-primary', onclick: () => startLog('purchase') }, 'Log purchase'),
+      h('button', { type: 'button', class: 'action', onclick: () => startLog('income') }, 'Log income'),
     ),
   );
 }
@@ -376,7 +379,6 @@ function spending() {
   const thisYear = Number(today.slice(0, 4));
   const total = days.reduce((a, d) => a + d.spent, 0);
   const busiest = days.reduce((a, d) => (d.spent > (a?.spent ?? 0) ? d : a), null);
-  const axis = (v, full) => (full ? fmt(v) : String(Math.round(v / 10 ** ledgerCurrency().digits)));
   const description =
     `Spending this month: ${fmt(total)} in total` +
     (busiest ? `, most on ${dayMonth(busiest.day, thisYear)} at ${fmt(busiest.spent)}` : '') +
@@ -391,11 +393,15 @@ function spending() {
           h(
             'figure',
             { class: 'chart-figure' },
-            (() => {
-              const svg = spendChart({ days, pace, today, label: axis });
-              svg.setAttribute('aria-label', description);
-              return svg;
-            })(),
+            spendChart({
+              days,
+              pace,
+              today,
+              label: description,
+              axis: (v) => compactNumber(v / 10 ** ledgerCurrency().digits, store.data.settings.numberFormat),
+              amount: (v) => fmt(v),
+              date: (day) => dayMonth(day, thisYear),
+            }),
             h(
               'figcaption',
               { class: 'chart-legend' },
@@ -407,13 +413,15 @@ function spending() {
   );
 }
 
-// The three latest entries this month, with a link to everything else.
+// The latest entries this month (more of them in full page, which has the
+// room), with a link to everything else.
 function recent() {
   const { today } = store.data;
   const { period } = store.data.summary;
   const thisYear = Number(today.slice(0, 4));
-  const slot = load('home:recent', `${period.start}:${store.data.entriesVersion ?? 0}`, () =>
-    api.history({ start: period.start, end: period.end, limit: 3 }),
+  const limit = store.ui.expanded ? 8 : 3;
+  const slot = load('home:recent', `${limit}:${period.start}:${store.data.entriesVersion ?? 0}`, () =>
+    api.history({ start: period.start, end: period.end, limit }),
   );
   const page = slot.value;
   const entries = page?.entries ?? [];
@@ -453,7 +461,7 @@ function recent() {
           ),
         ]
       : !slot.loading &&
-          h('p', { class: 'empty' }, h('strong', null, 'Nothing logged yet'), 'Use Purchase or Income above to log your first entry. It takes a few seconds.'),
+          h('p', { class: 'empty' }, h('strong', null, 'Nothing logged yet'), 'Use the buttons above to log your first entry. It takes a few seconds.'),
   );
 }
 

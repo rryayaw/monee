@@ -122,3 +122,9 @@ export function toAmountText(input, numberFormat = 'us', digits = 2) {
 // it to shrink large amounts until they fit on one line (see --ems).
 export const amountWidth = (text) =>
   [...String(text)].reduce((w, c) => w + (/[.,\s]/.test(c) ? 0.28 : /[A-Za-z]/.test(c) ? 0.72 : 0.64), 0);
+
+// 1500000 → "1.5M", for chart axes. `value` is in whole units, not minor ones.
+export function compactNumber(value, format) {
+  const [size, letter] = value >= 1e9 ? [1e9, 'B'] : value >= 1e6 ? [1e6, 'M'] : value >= 1e3 ? [1e3, 'K'] : [1, ''];
+  return editText(String(Math.round((value / size) * 100) / 100), format) + letter;
+}

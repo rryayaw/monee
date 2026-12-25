@@ -4,7 +4,7 @@ import { openSheet } from '../ui/sheet.js';
 import { store } from '../store.js';
 import { fmt, numbersHidden, MASK } from './common.js';
 import { saveSetting } from './settings.js';
-import { METRICS, METRIC_HELP, SIGNED, metricValue, metricLabel, homeMetrics } from './metrics.js';
+import { METRICS, METRIC_HELP, SIGNED, shownMetric, metricLabel, homeMetrics } from './metrics.js';
 
 // The ways Home can lay out its numbers. `preview` is a tiny sketch of the
 // layout: rows of blocks, each [width share, height in px].
@@ -106,7 +106,7 @@ export function openHomeNumbersSheet() {
             'div',
             { class: 'radio-list', role: 'group', 'aria-labelledby': 'home-numbers-label' },
             METRICS.map((m) => {
-              const v = metricValue(m.id, s);
+              const { label, value: v } = hidden ? m : shownMetric(m.id, s);
               const signed = SIGNED.has(m.id);
               const on = draft.metrics.includes(m.id);
               const main = draft.metrics[0] === m.id;
@@ -123,7 +123,7 @@ export function openHomeNumbersSheet() {
                 h(
                   'label',
                   { class: 'setting-text', for: `home-num-${m.id}` },
-                  h('span', { class: 't-label' }, m.label, main && h('span', { class: 'badge' }, 'Main')),
+                  h('span', { class: 't-label' }, label, main && h('span', { class: 'badge' }, 'Main')),
                   h('span', { class: 't-small muted' }, METRIC_HELP[m.id]),
                 ),
                 on && !main
