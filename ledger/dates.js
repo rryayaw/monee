@@ -15,7 +15,7 @@ export function isValidDay(day) {
   return !Number.isNaN(stamp.getTime()) && stamp.toISOString().slice(0, 10) === day;
 }
 
-function daysInMonth(year, month) {
+export function daysInMonth(year, month) {
   return new Date(Date.UTC(year, month, 0)).getUTCDate();
 }
 
