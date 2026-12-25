@@ -2,6 +2,7 @@ import { h, icon } from './dom.js';
 import { ICONS } from './icons.js';
 import { nextId } from './controls.js';
 import { captureFocus, restoreFocus } from './focus.js';
+import { keepToast } from './toast.js';
 
 // Opens a sheet over the page using the native <dialog>, which keeps focus
 // inside, closes on Escape and makes the page behind inert.
@@ -9,12 +10,15 @@ import { captureFocus, restoreFocus } from './focus.js';
 //   const sheet = openSheet({ title: 'Edit entry', subtitle, render: (sheet) => [...nodes] });
 //   sheet.update()   // redraw the body after state changes
 //   sheet.close()
-export function openSheet({ title, subtitle, render, width = 480, onClose }) {
+//
+// `focusField: false` starts on the title instead of the first field, for
+// sheets that are lists to look at (no phone keyboard over them).
+export function openSheet({ title, subtitle, render, width = 480, onClose, focusField = true }) {
   const opener = document.activeElement;
   const titleId = nextId('sheet-title');
   const body = h('div', { class: 'sheet-body' });
   const subtitleEl = h('p', { class: 'sheet-subtitle' });
-  const titleEl = h('h2', { class: 'sheet-title', id: titleId }, title);
+  const titleEl = h('h2', { class: 'sheet-title', id: titleId, tabindex: '-1' }, title);
 
   const dialog = h(
     'dialog',
@@ -59,6 +63,7 @@ export function openSheet({ title, subtitle, render, width = 480, onClose }) {
   function finish() {
     if (finished) return;
     finished = true;
+    keepToast(dialog);
     dialog.remove();
     if (opener && document.contains(opener)) opener.focus();
     onClose?.();
@@ -78,7 +83,8 @@ export function openSheet({ title, subtitle, render, width = 480, onClose }) {
   document.body.append(dialog);
   dialog.showModal();
   // start on the first field rather than the close button
-  dialog.querySelector('.sheet-body input, .sheet-body [autofocus]')?.focus();
+  if (focusField) dialog.querySelector('.sheet-body input, .sheet-body [autofocus]')?.focus();
+  else titleEl.focus();
   return sheet;
 }
 

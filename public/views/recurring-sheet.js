@@ -125,8 +125,10 @@ export function recurringFields({ draft, errors, update, symbol, digits, prefix 
   ];
 }
 
-// Add a new recurring item, or edit one (`item` given). `prefill` seeds a new one.
-export function openRecurringSheet(item = null, prefill = {}) {
+// Add a new recurring item, or edit one (`item` given). `prefill` seeds a new
+// one. `onDone` is told once the sheet closes, with the new item or null, and
+// then says so itself instead of this sheet.
+export function openRecurringSheet(item = null, prefill = {}, { onDone } = {}) {
   const editing = Boolean(item);
   const draft = editing
     ? {
@@ -151,10 +153,12 @@ export function openRecurringSheet(item = null, prefill = {}) {
   let errors = {};
   const { symbol, digits } = ledgerCurrency();
 
+  let added = null;
   const done = (res, message) => {
     store.patch({ recurring: res.recurring });
+    if (!editing) added = res.item;
     sheet.close();
-    toast(message);
+    if (!onDone) toast(message);
   };
 
   async function save() {
@@ -195,6 +199,8 @@ export function openRecurringSheet(item = null, prefill = {}) {
 
   const sheet = openSheet({
     title: editing ? 'Edit recurring' : 'Add recurring',
+    // not when it closed because monee locked
+    onClose: () => store.data && onDone?.(added),
     subtitle: 'Bills and pay that repeat. Nothing counts until you confirm it.',
     render: () => [
       ...recurringFields({ draft, errors, update: () => sheet.update(), symbol, digits }),

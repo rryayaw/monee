@@ -1,10 +1,12 @@
 import { h } from '../ui/dom.js';
 import { button, field } from '../ui/controls.js';
 import { openSheet, confirmSheet } from '../ui/sheet.js';
-import { toast } from '../ui/toast.js';
+import { toast, clearToast } from '../ui/toast.js';
 import { store } from '../store.js';
 import { api } from '../api.js';
 import { ROWS, row } from './settings.js';
+import { forgetAll } from './common.js';
+import { resetLog } from './log.js';
 import { withPassword, downloadWithPassword } from './confirm-password.js';
 
 const add = (group, order, render) => {
@@ -15,6 +17,14 @@ const add = (group, order, render) => {
 // A small outlined pill on the right of a settings row.
 const pill = (label, attrs) =>
   attrs.href ? h('a', { class: 'btn btn-pill', ...attrs }, label) : h('button', { type: 'button', class: 'btn btn-pill', ...attrs }, label);
+
+// A different ledger is on screen now: nothing from the old one stays behind.
+function replaceLedger(state) {
+  clearToast();
+  forgetAll();
+  resetLog();
+  store.setData(state);
+}
 
 // ── Data ───────────────────────────────────────────────────────
 
@@ -57,7 +67,7 @@ async function restoreFrom(file) {
     const text = await file.text();
     const res = await withPassword('Enter your password to replace this ledger.', () => api.restore(text));
     if (!res) return;
-    store.setData({ ...res.state, entriesVersion: (store.data.entriesVersion ?? 0) + 1 });
+    replaceLedger(res.state);
     toast(`Backup restored · ${res.restored.entries} ${res.restored.entries === 1 ? 'entry' : 'entries'}`);
   } catch (err) {
     toast(err.fields?.backup ?? err.message);
@@ -118,7 +128,7 @@ function openDeleteAllSheet() {
               if (!state) return;
               sheet.close();
               location.hash = '#home';
-              store.setData(state);
+              replaceLedger(state);
             } catch (err) {
               error = err.message;
               sheet.update();

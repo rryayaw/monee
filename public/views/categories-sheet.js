@@ -149,6 +149,7 @@ export function openCategoriesSheet(kind = 'purchase') {
 
   const sheet = openSheet({
     title: 'Edit categories',
+    focusField: false,
     subtitle: 'Rename, reorder or remove. Removed categories move their entries to Other.',
     render: () => {
       const list = store.data.categories[state.kind];

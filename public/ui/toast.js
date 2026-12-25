@@ -5,12 +5,24 @@ import { h } from './dom.js';
 let region;
 let timer;
 
+// An open sheet covers the rest of the page, so the toast goes inside it.
 function ensureRegion() {
-  if (!region) {
-    region = h('div', { class: 'toast-region', role: 'status', 'aria-live': 'polite' });
-    document.body.append(region);
-  }
+  region ??= h('div', { class: 'toast-region', role: 'status', 'aria-live': 'polite' });
+  const host = [...document.querySelectorAll('dialog[open]')].at(-1) ?? document.body;
+  if (region.parentNode !== host) host.append(region);
   return region;
+}
+
+// Keeps a toast on screen when the sheet it was shown in closes.
+export function keepToast(dialog) {
+  if (region && dialog.contains(region)) document.body.append(region);
+}
+
+// Takes down whatever is showing. Toasts name entries and amounts, so they
+// can't outlive the ledger being on screen.
+export function clearToast() {
+  clearTimeout(timer);
+  region?.replaceChildren();
 }
 
 export function toast(message, { action, onAction, duration = 8000 } = {}) {

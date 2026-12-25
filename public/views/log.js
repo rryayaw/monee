@@ -49,6 +49,13 @@ function resetRecurring() {
   recErrors = {};
 }
 
+// Forgets anything half-typed, when the ledger is replaced or deleted.
+export function resetLog() {
+  resetForm();
+  Object.assign(rec, blankRecurring());
+  recErrors = {};
+}
+
 function amountInput() {
   const { symbol, digits } = ledgerCurrency();
   return amountField({
@@ -127,26 +134,37 @@ async function submit(e) {
     const repeat = form.repeat;
     resetForm(kind);
     entriesChanged({ summary: res.summary });
-    if (repeat) {
-      // Same details, starting a month after this one.
-      openRecurringSheet(null, {
+    const { entry } = res;
+    const logged = (item) =>
+      toast(
+        item
+          ? `${entry.title} logged, and repeats ${cadenceLabel(item.cadence).toLowerCase()}`
+          : `${entry.title} logged · ${fmt(entry.amount, { signed: entry.amount > 0 })}`,
+        {
+          action: 'Undo',
+          onAction: async () => {
+            const undone = await api.deleteEntry(entry.id);
+            const left = item && (await api.deleteRecurring(item.id));
+            entriesChanged({ summary: undone.summary, ...(left && { recurring: left.recurring }) });
+            toast(`${entry.title} removed`);
+          },
+        },
+      );
+    if (!repeat) return logged(null);
+    // Same details, starting a month after this one. Undo comes once the
+    // sheet has closed, so it isn't stuck underneath.
+    openRecurringSheet(
+      null,
+      {
         kind,
-        amount: amountInputText(res.entry.amount),
-        title: res.entry.title,
-        categoryId: res.entry.categoryId,
-        nextDay: nextMonth(res.entry.day),
-        note: res.entry.note ?? '',
-      });
-    }
-    const entry = res.entry;
-    toast(`${entry.title} logged · ${fmt(entry.amount, { signed: entry.amount > 0 })}`, {
-      action: 'Undo',
-      onAction: async () => {
-        const undone = await api.deleteEntry(entry.id);
-        entriesChanged({ summary: undone.summary });
-        toast(`${entry.title} removed`);
+        amount: amountInputText(entry.amount),
+        title: entry.title,
+        categoryId: entry.categoryId,
+        nextDay: nextMonth(entry.day),
+        note: entry.note ?? '',
       },
-    });
+      { onDone: logged },
+    );
   } catch (err) {
     errors = err.fields ?? {};
     if (!err.fields || !Object.keys(err.fields).length) toast(err.message);
