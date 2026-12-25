@@ -48,3 +48,26 @@ test('delete all needs the word DELETE, then starts fresh', async () => {
     await api.close();
   }
 });
+
+test('a backup of a very large ledger can be restored', async () => {
+  const api = await startApi();
+  try {
+    await api.post('/api/setup', { currency: 'USD', opening: '1000' });
+    const { json: state } = await api.get('/api/state');
+    await api.post('/api/entries', { kind: 'purchase', amount: '4.50', title: 'Coffee', day: state.today });
+    const backup = (await api.get('/api/backup')).json;
+    const [entry] = backup.entries;
+    backup.entries = Array.from({ length: 60000 }, (_, i) => ({ ...entry, id: i + 1, note: 'A longer "quoted" note' }));
+    const text = `${JSON.stringify(backup, null, 2)}\n`;
+    assert.ok(text.length > 12 * 1048576);
+    const restored = await api.post('/api/restore', { json: text });
+    assert.equal(restored.status, 200);
+    assert.equal(restored.json.restored.entries, 60000);
+    assert.equal((await api.get('/api/backup')).json.entries.length, 60000);
+
+    backup.entries = Array.from({ length: 200001 }, (_, i) => ({ id: i + 1 }));
+    assert.match((await api.post('/api/restore', { json: JSON.stringify(backup) })).json.error.fields.backup, /more than 200000/);
+  } finally {
+    await api.close();
+  }
+});

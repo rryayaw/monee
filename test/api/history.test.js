@@ -31,6 +31,20 @@ test('summary for a month includes totals, categories and the daily series', asy
   }
 });
 
+test('the summary says when history starts, even before the starting balance', async () => {
+  const api = await filled();
+  try {
+    const first = async () => (await api.get('/api/state')).json.summary.firstDay;
+    assert.equal(await first(), '2026-10-01');
+    const { json } = await api.post('/api/entries', { kind: 'purchase', amount: '5', title: 'Old', day: '2023-12-05' });
+    assert.equal(json.summary.firstDay, '2023-12-05');
+    await api.del(`/api/entries/${json.entry.id}`);
+    assert.equal(await first(), '2026-10-01');
+  } finally {
+    await api.close();
+  }
+});
+
 test('summary for a custom range gives totals and categories for exactly those days', async () => {
   const api = await filled();
   try {

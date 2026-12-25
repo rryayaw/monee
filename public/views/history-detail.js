@@ -3,7 +3,7 @@ import { ICONS } from '../ui/icons.js';
 import { store } from '../store.js';
 import { api } from '../api.js';
 import { monthYear, dayMonth, shortDate } from '../format.js';
-import { fmt, load, ledgerCurrency } from './common.js';
+import { fmt, load, forget, ledgerCurrency } from './common.js';
 import { segmented, button, chips, field } from '../ui/controls.js';
 import { sectionHeader, entryRow, entryMeta } from '../ui/rows.js';
 import { openEntrySheet } from './entry-sheet.js';
@@ -28,6 +28,7 @@ const view = {
   categoryId: '',
 };
 const PAGE = 20;
+const MOST_AT_ONCE = 200; // what the server sends per request
 
 const addDays = (iso, n) => {
   const [y, m, d] = iso.split('-').map(Number);
@@ -53,15 +54,14 @@ const periodLabel = ({ start, end }, thisYear) =>
   // calendar months read as "November 2026"; payday months as "15 Nov – 14 Dec"
   start.endsWith('-01') ? monthYear(start) : `${dayMonth(start, thisYear)} – ${dayMonth(end, thisYear)}`;
 
-// Every month from the one the ledger started in up to now, newest first.
+// Every month from the first one with anything in it up to now, newest first.
 function monthOptions() {
-  const { today, account } = store.data;
+  const { today, summary } = store.data;
   const current = periodFor(today, startDay());
-  const first = account?.openingDay && account.openingDay < current.start ? account.openingDay : current.start;
   const months = [];
   for (let p = current; months.length < 600; p = periodFor(addDays(p.start, -1), startDay())) {
     months.push(p);
-    if (p.start <= first) break;
+    if (p.start <= summary.firstDay) break;
   }
   return months;
 }
@@ -75,12 +75,11 @@ const PRESETS = [
 ];
 
 function presetRange(preset) {
-  const { today, account } = store.data;
+  const { today, summary } = store.data;
   const back = { '7d': 6, '30d': 29, '90d': 89 }[preset];
   if (back !== undefined) return { start: addDays(today, -back), end: today };
   if (preset === 'year') return { start: `${today.slice(0, 4)}-01-01`, end: today };
-  const opening = account?.openingDay;
-  return { start: opening && opening < today ? opening : addDays(today, -364), end: today };
+  return { start: summary.firstDay, end: today };
 }
 
 // The dates currently shown, whichever mode is on.
@@ -261,16 +260,30 @@ function byCategory(data) {
 
 function entriesData(period) {
   const key = [period.start, period.end, view.pages, view.q, view.type, view.categoryId, store.data.entriesVersion ?? 0].join(':');
-  return load('history:entries', key, () =>
-    api.history({
-      start: period.start,
-      end: period.end,
-      q: view.q,
-      type: view.type,
-      categoryId: view.categoryId,
-      limit: PAGE * view.pages,
-    }),
-  );
+  const { q, type, categoryId } = view;
+  const wanted = PAGE * view.pages;
+  return load('history:entries', key, async () => {
+    const entries = [];
+    let page;
+    do {
+      page = await api.history({
+        start: period.start,
+        end: period.end,
+        q,
+        type,
+        categoryId,
+        limit: Math.min(MOST_AT_ONCE, wanted - entries.length),
+        offset: entries.length,
+      });
+      entries.push(...page.entries);
+    } while (page.hasMore && entries.length < wanted);
+    return { ...page, entries };
+  });
+}
+
+function retryEntries() {
+  forget('history:entries');
+  store.setUi({});
 }
 
 let searchTimer;
@@ -374,9 +387,10 @@ function entriesList(period) {
             ),
           );
         })
-      : !slot.loading && filtersOn()
+      : !slot.loading && !slot.error && filtersOn()
         ? h('p', { class: 'empty' }, h('strong', null, 'Nothing matches'), 'Try other words, or clear the filters.')
         : !slot.loading &&
+          !slot.error &&
           h(
             'div',
             { class: 'empty' },
@@ -384,6 +398,14 @@ function entriesList(period) {
             'Everything you log shows up here, grouped by day.',
             h('a', { class: 'btn btn-secondary', href: '#log' }, 'Go to Log'),
           ),
+    slot.error &&
+      h(
+        'div',
+        { class: 'empty', role: 'alert' },
+        h('strong', null, 'Couldn’t load these entries'),
+        slot.error.message,
+        button({ label: 'Try again', kind: 'text', onClick: retryEntries }),
+      ),
     page &&
       page.total > 0 &&
       h(
