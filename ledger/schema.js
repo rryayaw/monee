@@ -225,7 +225,40 @@ export const MIGRATIONS = [
         CHECK (hide_balance IN (0, 1));
     `);
   },
+
+  // 14: entries remember the recurring item they came from and the due date they
+  //     covered (it can differ from the entry's own day when confirmed early)
+  (db) => {
+    db.exec(`
+      ALTER TABLE entries ADD COLUMN recurring_id INTEGER;
+      ALTER TABLE entries ADD COLUMN due_day TEXT;
+    `);
+    linkRecurringEntries(db);
+  },
 ];
+
+// Older entries don't say whether they came from a recurring item. Confirming
+// has always logged the item's own name and no time, while anything typed into
+// Log gets a time, so a match on both is taken as a confirmed bill or pay.
+// Also used when restoring backups made before entries kept the link.
+export function linkRecurringEntries(db) {
+  db.exec(`
+    UPDATE entries
+       SET due_day = day,
+           recurring_id = (
+             SELECT MIN(r.id) FROM recurring r
+              WHERE lower(r.title) = lower(entries.title)
+                AND (r.kind = 'income') = (entries.amount > 0)
+           )
+     WHERE due_day IS NULL
+       AND time IS NULL
+       AND EXISTS (
+             SELECT 1 FROM recurring r
+              WHERE lower(r.title) = lower(entries.title)
+                AND (r.kind = 'income') = (entries.amount > 0)
+           )
+  `);
+}
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
 

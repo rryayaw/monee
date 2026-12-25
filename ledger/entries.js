@@ -8,6 +8,7 @@ const MAX_NOTE = 200;
 
 const SELECT = `
   SELECT e.id, e.day, e.time, e.amount, e.title, e.note, e.category_id, e.created_at, e.deleted_at,
+         e.recurring_id, e.due_day,
          c.name AS category_name
     FROM entries e
     LEFT JOIN categories c ON c.id = e.category_id`;
@@ -24,6 +25,8 @@ export function toEntry(row) {
     time: row.time ?? null,
     note: row.note ?? null,
     createdAt: row.created_at ?? null,
+    // logged by confirming a recurring item (kept even if that item is deleted later)
+    recurring: Boolean(row.due_day),
   };
 }
 
