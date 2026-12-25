@@ -148,6 +148,7 @@ Recurring items show as tiles with two letters. To see logos for companies like 
 - **Your starting balance isn't income** - it sets your balance without inflating your monthly totals.
 - **Recurring items wait for you** - rent and pay show as coming up and only change your balance once you tap Confirm, on Home or in Log.
 - **Categories are yours** - sensible defaults are included. Add, rename, reorder or remove them; removed ones move their entries to Other.
+- **Rent doesn't have to eat your allowance** - switch on **Keep out of allowance** for a bill, and it still counts as spent but not against your monthly allowance or the daily chart.
 - **One currency per ledger** - changing it converts every amount at a rate you confirm first. Rates are typed in by you and dated when saved.
 - **Mistakes are fixable** - deleting can be undone, monee keeps a copy from each of the last seven days something changed, and a backup can be restored at any time.
 

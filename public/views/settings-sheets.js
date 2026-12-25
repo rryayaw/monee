@@ -136,9 +136,9 @@ function openAllowanceSheet() {
     render: () => {
       const a = store.data.summary.allowance;
       // The money you had to spend this month: what's in your balance now
-      // plus what you've already spent. An allowance above that can't be met.
-      const { balance, spentMonth } = store.data.summary;
-      const available = balance + spentMonth;
+      // plus what you've already spent, apart from bills kept out of it. An allowance above that can't be met.
+      const { balance, spentMonth, outsideMonth } = store.data.summary;
+      const available = balance + spentMonth - outsideMonth;
       const warning = h('p', { class: 'note-box', role: 'status' });
       const checkAmount = () => {
         const minor = Math.round(Number(amountForApi(draft.amount)) * 10 ** digits);
@@ -202,7 +202,12 @@ function openAllowanceSheet() {
                 : `${fmt(-a.planned)} over your allowance · usual daily pace ${fmt(a.dailyPace)}`,
             ),
           ),
-        h('p', { class: 't-small muted' }, 'The allowance is a plan, not money. It never changes your balance.'),
+        h(
+          'p',
+          { class: 't-small muted' },
+          'The allowance is a plan, not money. It never changes your balance. Rent and other bills can be kept out of it: open one under Recurring in Log.',
+          store.data.settings.allowance && outsideMonth > 0 && ` This month that’s ${fmt(outsideMonth)}.`,
+        ),
         h(
           'div',
           { class: 'sheet-footer' },

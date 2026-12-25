@@ -42,7 +42,7 @@ const rec = blankRecurring();
 let recErrors = {};
 
 function blankRecurring(kind = 'purchase') {
-  return { kind, amount: '', title: '', categoryId: null, cadence: 'monthly', nextDay: null, note: '' };
+  return { kind, amount: '', title: '', categoryId: null, cadence: 'monthly', nextDay: null, note: '', outsideAllowance: false };
 }
 
 function resetRecurring() {
@@ -371,7 +371,7 @@ export function logForm() {
 // Undo: the due date has already moved on, so put it back.
 async function dueAgain(item, patch = {}) {
   const back = await api.updateRecurring(item.id, { ...item, amount: plainAmount(item.amount, ledgerCurrency().digits) });
-  entriesChanged({ ...patch, recurring: back.recurring });
+  entriesChanged({ ...patch, recurring: back.recurring, summary: back.summary });
   toast(`${item.title} is due again`);
 }
 

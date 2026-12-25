@@ -374,15 +374,18 @@ function spending() {
   const { today } = store.data;
   const s = store.data.summary;
   const slot = monthSummary();
-  const days = slot.value?.dailySpend ?? [];
   const pace = s.allowance?.dailyPace ?? null;
+  // Beside a daily allowance, only what counts towards it.
+  const days = (slot.value?.dailySpend ?? []).map((d) => (pace ? { day: d.day, spent: d.spent - (d.outside ?? 0) } : d));
+  const left = pace ? s.outsideMonth : 0;
   const thisYear = Number(today.slice(0, 4));
-  const total = days.reduce((a, d) => a + d.spent, 0);
+  const total = left + days.reduce((a, d) => a + d.spent, 0);
   const busiest = days.reduce((a, d) => (d.spent > (a?.spent ?? 0) ? d : a), null);
   const description =
     `Spending this month: ${fmt(total)} in total` +
     (busiest ? `, most on ${dayMonth(busiest.day, thisYear)} at ${fmt(busiest.spent)}` : '') +
-    (pace ? `. Daily allowance ${fmt(pace)}.` : '.');
+    (pace ? `. Daily allowance ${fmt(pace)}.` : '.') +
+    (left ? ` ${fmt(left)} in bills outside the allowance isn’t in the chart.` : '');
   return h(
     'section',
     { class: 'stack', 'aria-labelledby': 'spending' },
@@ -408,6 +411,7 @@ function spending() {
               pace && h('span', null, h('i', { class: 'key under' }), 'under allowance'),
               h('span', null, h('i', { class: 'key over' }), pace ? 'over allowance' : 'spent'),
               pace && h('span', null, h('i', { class: 'key pace' }), `daily allowance ${fmt(pace)}`),
+              left > 0 && h('span', null, `plus ${fmt(left)} in bills outside it`),
             ),
           ),
   );
