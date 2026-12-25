@@ -6,6 +6,7 @@ import { toast } from '../ui/toast.js';
 import { api } from '../api.js';
 import { store } from '../store.js';
 import { shortDate } from '../format.js';
+import { logAgain } from './log.js';
 import { ledgerCurrency, fmt, amountForApi, amountInputText, categoryOptions, entriesChanged } from './common.js';
 
 const KINDS = [
@@ -172,6 +173,23 @@ export function openEntrySheet(entry) {
           draft.note = v;
         },
       }),
+      h(
+        'p',
+        { class: 't-small muted' },
+        'Bought or received the same again? ',
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'link-btn',
+            onclick: () => {
+              sheet.close();
+              logAgain(entry);
+            },
+          },
+          'Log it again',
+        ),
+      ),
       h(
         'div',
         { class: 'sheet-footer' },

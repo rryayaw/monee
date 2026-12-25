@@ -29,7 +29,7 @@ const form = blankForm();
 let errors = {};
 
 function blankForm(kind = 'purchase') {
-  return { kind, amount: '', title: '', categoryId: null, day: null, time: '', note: '', repeat: false };
+  return { kind, amount: '', title: '', categoryId: null, day: null, time: '', note: '', repeat: false, more: false };
 }
 
 function resetForm(kind) {
@@ -93,6 +93,60 @@ function categoryPicker() {
   );
 }
 
+const isToday = () => !form.day || form.day === store.data.today;
+
+// Things logged before, matching what's typed (the latest ones when nothing
+// is). Picking one fills in its category, and its amount if none is typed.
+function suggestions() {
+  const { kind } = form;
+  const slot = load(`log:titles:${kind}`, store.data.entriesVersion ?? 0, () => api.titles(kind));
+  const titles = slot.value?.titles ?? [];
+  const row = h('div', { class: 'suggestions', role: 'group', 'aria-label': 'Logged before', hidden: !titles.length });
+  const matching = () => {
+    const typed = form.title.trim().toLowerCase();
+    if (!typed) return titles;
+    const starts = titles.filter((t) => t.title.toLowerCase().startsWith(typed));
+    const has = titles.filter((t) => !starts.includes(t) && t.title.toLowerCase().includes(typed));
+    return [...starts, ...has];
+  };
+  const pick = (t) => {
+    form.title = t.title;
+    if (categoryOptions(kind).some((c) => c.value === t.categoryId)) form.categoryId = t.categoryId;
+    if (!form.amount.trim()) form.amount = amountInputText(t.amount);
+    store.setUi({});
+  };
+  const fill = () =>
+    row.replaceChildren(
+      ...matching()
+        .slice(0, 3)
+        .map((t, i) => h('button', { type: 'button', class: 'chip', dataset: { key: `log-suggest:${i}` }, onclick: () => pick(t) }, t.title)),
+    );
+  fill();
+  return { row, fill };
+}
+
+// Date, time, note and repeat are folded away: most things are logged the
+// moment they happen. The row says what they're set to.
+function moreRow() {
+  const day = isToday() ? 'Today' : dayMonth(form.day, Number(store.data.today.slice(0, 4)));
+  const set = [form.time ? `${day} at ${form.time}` : day, form.note.trim() && 'note', form.repeat && 'repeats'].filter(Boolean).join(' · ');
+  return h(
+    'button',
+    {
+      type: 'button',
+      class: 'more-row',
+      dataset: { key: 'log-more' },
+      'aria-expanded': String(form.more),
+      onclick: () => {
+        form.more = !form.more;
+        store.setUi({});
+      },
+    },
+    h('span', { class: 'more-set' }, set),
+    h('span', { class: 'more-label' }, form.more ? 'Close' : 'Date, note, repeat'),
+  );
+}
+
 function whenFields() {
   return h(
     'div',
@@ -129,7 +183,8 @@ async function submit(e) {
       title: form.title,
       categoryId: form.categoryId,
       day: form.day ?? store.data.today,
-      time: form.time || nowTime(),
+      // now, if it's for today; an earlier day has no time unless one is typed
+      time: form.time || (isToday() ? nowTime() : ''),
       note: form.note,
     });
     const repeat = form.repeat;
@@ -168,6 +223,7 @@ async function submit(e) {
     );
   } catch (err) {
     errors = err.fields ?? {};
+    if (errors.day || errors.time || errors.note) form.more = true;
     if (!err.fields || !Object.keys(err.fields).length) toast(err.message);
     store.setUi({});
   }
@@ -238,52 +294,65 @@ function recurringForm() {
 
 export function logForm() {
   if (form.kind === 'recurring') return recurringForm();
+  const suggest = suggestions();
   return h(
     'form',
     { class: 'log-form', onsubmit: submit, novalidate: true, 'aria-label': 'Log a purchase or income' },
     typeSwitch(),
     amountInput(),
-    field({
-      label: 'What',
-      value: form.title,
-      placeholder: form.kind === 'purchase' ? 'e.g. Coffee' : 'e.g. Freelance job',
-      error: errors.title,
-      maxlength: 60,
-      onInput: (v) => {
-        form.title = v;
-      },
-    }),
-    categoryPicker(),
-    whenFields(),
-    field({
-      label: 'Note',
-      value: form.note,
-      placeholder: 'Optional',
-      error: errors.note,
-      maxlength: 200,
-      onInput: (v) => {
-        form.note = v;
-      },
-    }),
     h(
       'div',
-      { class: 'setting-line' },
-      h(
-        'label',
-        { class: 'setting-text', for: 'log-repeat' },
-        h('span', { class: 't-label' }, 'Repeat this'),
-        h('span', { class: 't-caption muted' }, 'Turn it into a recurring item'),
-      ),
-      toggle({
-        id: 'log-repeat',
-        label: 'Repeat this',
-        checked: form.repeat,
-        onChange: (on) => {
-          form.repeat = on;
-          store.setUi({});
+      { class: 'what-field' },
+      field({
+        id: 'log-title',
+        label: 'What (optional)',
+        value: form.title,
+        placeholder: form.kind === 'purchase' ? 'e.g. Coffee' : 'e.g. Freelance job',
+        error: errors.title,
+        maxlength: 60,
+        autocomplete: 'off',
+        onInput: (v) => {
+          form.title = v;
+          suggest.fill();
         },
       }),
+      suggest.row,
     ),
+    categoryPicker(),
+    moreRow(),
+    form.more && [
+      whenFields(),
+      field({
+        id: 'log-note',
+        label: 'Note',
+        value: form.note,
+        placeholder: 'Optional',
+        error: errors.note,
+        maxlength: 200,
+        onInput: (v) => {
+          form.note = v;
+        },
+      }),
+      h(
+        'div',
+        { class: 'setting-line' },
+        h(
+          'label',
+          { class: 'setting-text', for: 'log-repeat' },
+          h('span', { class: 't-label' }, 'Repeat this'),
+          h('span', { class: 't-caption muted' }, 'Turn it into a recurring item'),
+        ),
+        toggle({
+          id: 'log-repeat',
+          label: 'Repeat this',
+          checked: form.repeat,
+          onChange: (on) => {
+            form.repeat = on;
+            store.setUi({});
+          },
+        }),
+      ),
+    ],
     h(
       'div',
       { class: 'form-buttons' },
@@ -395,7 +464,6 @@ export function recurringList({ limit } = {}) {
           }),
         )
       : h('p', { class: 'empty' }, h('strong', null, 'No recurring items'), 'Rent, pay, subscriptions. They wait here until you confirm them, so your balance stays real.'),
-    form.kind !== 'recurring' && h('div', null, button({ label: '+ Add recurring', kind: 'text', onClick: () => startRecurring() })),
   );
 }
 
@@ -440,6 +508,26 @@ export function startLog(kind) {
   focusAmount = true;
   if (location.hash === '#log') store.setUi({});
   else location.hash = '#log';
+}
+
+// Opening Log on a computer: the cursor waits in the amount. Not on touch
+// screens, where that brings up the keyboard, and not when tabs are being
+// moved through with the keyboard.
+export function readyToType() {
+  if (matchMedia('(pointer: fine)').matches && !document.activeElement?.matches(':focus-visible')) focusAmount = true;
+}
+
+// From Edit entry: the same thing again, today.
+export function logAgain(entry) {
+  resetForm(entry.kind);
+  Object.assign(form, {
+    amount: amountInputText(entry.amount),
+    title: entry.title,
+    categoryId: entry.categoryId,
+    note: entry.note ?? '',
+  });
+  startLog(entry.kind);
+  window.scrollTo({ top: 0 });
 }
 
 // Opens Log on the Recurring tab, ready to type an amount.
