@@ -117,7 +117,7 @@ monee is a binder with four tabs. On a computer, each has a compact layout and a
 | **Home** | Your numbers up front, quick Purchase and Income buttons, what's coming up, a daily spending chart against your allowance, and your latest entries. |
 | **Log** | Type an amount and tap Log; the category, date, time and note are optional. Things you've logged before are suggested as you type, and **Log it again** repeats one. Or switch to **Recurring** to add rent, pay or a subscription. Confirm recurring items when they're paid, with another amount or date if this one was different, and edit or undo anything you logged today. |
 | **History** | Two calendars. **History** shades each day by what you spent, leaving recurring bills out, and marks income. **Recurring** shows bills and pay: confirmed, overdue and still to come, up to two years ahead, with company logos if you [turn them on](#company-logos). **More detail** has everything for any month or date range, with totals, how this month compares with the last one, categories you can tap to see their entries, search, filters, and a CSV export of just what you're looking at. |
-| **Settings** | Four sections: **Money** (currency and rates, starting balance, monthly allowance, categories), **Display** (hide balance, Home numbers), **Security** (app password, lock timer, phone access) and **Data** (CSV export, backup, restore, delete all). |
+| **Settings** | Four sections: **Money** (currency and rates, starting balance, monthly allowance, categories), **Display** (hide balance, Home numbers), **Security** (app password, lock timer, phone access) and **Data** (CSV export, backup, daily copies, restore, delete all). |
 
 ### Make Home yours
 
@@ -149,7 +149,7 @@ Recurring items show as tiles with two letters. To see logos for companies like 
 - **Recurring items wait for you** - rent and pay show as coming up and only change your balance once you tap Confirm, on Home or in Log.
 - **Categories are yours** - sensible defaults are included. Add, rename, reorder or remove them; removed ones move their entries to Other.
 - **One currency per ledger** - changing it converts every amount at a rate you confirm first. Rates are typed in by you and dated when saved.
-- **Mistakes are fixable** - deleting can be undone, and a backup can be restored at any time.
+- **Mistakes are fixable** - deleting can be undone, monee keeps a copy from each of the last seven days something changed, and a backup can be restored at any time.
 
 ## How monee compares
 
@@ -210,7 +210,7 @@ Your ledger is one **unencrypted** SQLite file, `ledger.db`:
 | Linux | `$XDG_DATA_HOME/Monee/ledger.db` (usually `~/.local/share/Monee/ledger.db`) |
 
 - **Anyone who can use your computer, or read that file, can see your finances.** The optional app password (below) only locks the app's screen; it doesn't encrypt the file.
-- **There's no automatic backup.** If your disk fails or the file is deleted, the data is gone unless you've saved a backup.
+- **Daily copies stay on the same disk.** monee keeps up to seven in a `backups` folder beside your ledger, so you can go back after a mistake (Settings → Data → Daily copies). They're unencrypted too, and they hold entries you've deleted since. If your disk fails or your computer is lost, they're gone with it unless you've saved a backup somewhere else.
 - **monee stays off the network.** It connects to the internet only for [company logos](#company-logos), and only if you turn them on. The server only listens on `127.0.0.1`, refuses requests addressed to any other host name (unless you allow one with `monee phone` or `MONEE_ALLOWED_ORIGIN`), and only accepts changes from its own page. Never forward its port or put it on the public internet. To use it from your phone, use Tailscale as described in [Use it on your phone](#use-it-on-your-phone).
 
 **A few simple habits go a long way:**
@@ -251,7 +251,7 @@ monee/
 ├── cli.js        # the monee command: picks the data folder, starts the server, opens the browser
 ├── cli/          # monee phone: Tailscale setup, the background service and a built-in QR code
 ├── ledger.js     # opens the ledger and wires its parts together
-├── ledger/       # entries, recurring, categories, settings, rates, summary, history, calendars, company logos, backup, app password, migrations
+├── ledger/       # entries, recurring, categories, settings, rates, summary, history, calendars, company logos, backup, daily copies, app password, migrations
 ├── server/       # JSON API under /api, static files, host and origin checks, lock sessions
 ├── public/       # the app: views, UI helpers and styles
 └── test/         # node --test suites for the ledger, the API, the CLI and the client

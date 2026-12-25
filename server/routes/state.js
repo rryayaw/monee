@@ -23,6 +23,7 @@ export function appState(ledger) {
     rates: ledger.rates.get(),
     recurring: ledger.recurring.list(),
     logos: ledger.logos.isOn(),
+    copies: ledger.copies.status(),
     summary: ledger.summary.get(),
   };
 }

@@ -41,8 +41,15 @@ route(
 );
 
 // Needs { confirm: "DELETE" } so a stray request can't wipe the ledger.
+// Restores one of the daily copies: { day }.
+route('POST', '/copies/restore', ({ ledger, body }) => {
+  const restored = ledger.copies.restore(body.day);
+  return { restored, state: appState(ledger) };
+}, { recentPassword: true });
+
 route('POST', '/delete-all', ({ ledger, body }) => {
   if (body.confirm !== 'DELETE') failFields({ confirm: 'Type DELETE to confirm.' });
+  ledger.copies.clear();
   ledger.backup.wipe();
   return appState(ledger);
 }, { recentPassword: true });

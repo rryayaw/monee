@@ -4,6 +4,7 @@ import { openSheet, confirmSheet } from '../ui/sheet.js';
 import { toast, clearToast } from '../ui/toast.js';
 import { store } from '../store.js';
 import { api } from '../api.js';
+import { shortDate } from '../format.js';
 import { ROWS, row } from './settings.js';
 import { forgetAll } from './common.js';
 import { resetLog } from './log.js';
@@ -56,23 +57,85 @@ async function restoreFrom(file) {
     toast('That file is too big to be a monee backup.');
     return;
   }
+  await replaceWith(file.name, async () => api.restore(await file.text()));
+}
+
+// Asks, then swaps the ledger for the one `restore` puts in its place.
+async function replaceWith(name, restore) {
   const ok = await confirmSheet({
     title: 'Restore this backup?',
-    message: `Everything in this ledger is replaced by ${file.name}. Download a backup first if you might want today’s data back.`,
+    message: `Everything in this ledger is replaced by ${name}. Download a backup first if you might want today’s data back.`,
     confirmLabel: 'Replace everything',
     cancelLabel: 'Cancel',
   });
-  if (!ok) return;
+  if (!ok) return false;
   try {
-    const text = await file.text();
-    const res = await withPassword('Enter your password to replace this ledger.', () => api.restore(text));
-    if (!res) return;
+    const res = await withPassword('Enter your password to replace this ledger.', restore);
+    if (!res) return false;
     replaceLedger(res.state);
     toast(`Backup restored · ${res.restored.entries} ${res.restored.entries === 1 ? 'entry' : 'entries'}`);
+    return true;
   } catch (err) {
     toast(err.fields?.backup ?? err.message);
+    return false;
   }
 }
+
+// ── Daily copies ──────────────────────────────────────────────────────────
+// monee saves these by itself; this only lists them and puts one back.
+
+const copyDay = (day) => (day === store.data.today ? 'Today' : shortDate(day));
+
+function openCopiesSheet() {
+  const sheet = openSheet({
+    title: 'Daily copies',
+    subtitle: 'monee keeps the last seven, from days when something changed.',
+    width: 440,
+    focusField: false,
+    render: () => {
+      const { days, failed } = store.data.copies;
+      return [
+        failed && h('p', { class: 'note-box', role: 'alert' }, 'The latest copy couldn’t be saved. Check that the disk isn’t full.'),
+        days.length
+          ? h(
+              'ul',
+              { class: 'rows copies' },
+              days.map((day) =>
+                h(
+                  'li',
+                  { class: 'copy-row' },
+                  h('span', { class: 't-label' }, copyDay(day)),
+                  pill('Restore', {
+                    'aria-label': `Restore the copy from ${copyDay(day)}`,
+                    onclick: async () => {
+                      const name = day === store.data.today ? 'today’s first copy' : `the copy from ${shortDate(day)}`;
+                      if (await replaceWith(name, () => api.restoreCopy(day))) sheet.close();
+                    },
+                  }),
+                ),
+              ),
+            )
+          : h('p', { class: 'empty' }, h('strong', null, 'No copies yet'), 'The first one is saved the next time monee opens.'),
+        h(
+          'p',
+          { class: 't-small muted' },
+          'They’re on the same disk as your ledger, so they help after a mistake, not if you lose this computer. For that, download a backup now and then and keep it somewhere else.',
+        ),
+        h('div', { class: 'sheet-footer' }, button({ label: 'Close', onClick: () => sheet.close() })),
+      ];
+    },
+  });
+}
+
+add('data', 25, () => {
+  const { days, failed } = store.data.copies;
+  return row({
+    label: 'Daily copies',
+    value: failed ? 'Couldn’t save' : days.length ? `Last: ${copyDay(days[0])}` : 'None yet',
+    open: openCopiesSheet,
+    key: 'set-copies',
+  });
+});
 
 add('data', 30, () => {
   const input = h('input', {
@@ -96,7 +159,7 @@ function openDeleteAllSheet() {
   let error = null;
   const sheet = openSheet({
     title: 'Delete all data?',
-    subtitle: 'Every entry, recurring item, category and setting is removed. This can’t be undone.',
+    subtitle: 'Every entry, recurring item, category, setting and daily copy is removed. This can’t be undone.',
     width: 440,
     render: () => [
       h('p', { class: 'note-box' }, 'Download a backup first if there’s any chance you’ll want this back.'),
