@@ -6,7 +6,7 @@ import { store } from './store.js';
 import { binder, tabFromHash, TABS } from './ui/binder.js';
 import { resetIds } from './ui/controls.js';
 import { captureFocus, restoreFocus } from './ui/focus.js';
-import { renderLog, setEntryOpener } from './views/log.js';
+import { renderLog, readyToType, setEntryOpener } from './views/log.js';
 import { openEntrySheet } from './views/entry-sheet.js';
 import { renderHome } from './views/home.js';
 import { renderHistory, resetHistory } from './views/history.js';
@@ -90,6 +90,7 @@ function syncTab() {
   const tab = tabFromHash(location.hash);
   if (tab !== store.ui.tab) {
     resetHistory();
+    if (tab === 'log') readyToType();
     store.setUi({ tab });
   }
   document.title = `${TABS.find((t) => t.id === tab).label} · monee.`;
@@ -158,7 +159,8 @@ let lastRefresh = 0;
 const busyEditing = () => {
   if (document.querySelector('dialog[open]')) return true;
   const el = document.activeElement;
-  return Boolean(el && root.contains(el) && el.matches('input, textarea, select, [contenteditable]'));
+  // a field with nothing in it yet has nothing to lose
+  return Boolean(el && root.contains(el) && el.matches('input, textarea, select, [contenteditable]') && el.value !== '');
 };
 
 async function refresh() {

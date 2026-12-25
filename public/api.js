@@ -52,6 +52,7 @@ export const api = {
   state: () => request('GET', '/state'),
   setup: (body) => request('POST', '/setup', body),
 
+  titles: (kind) => request('GET', `/entries/titles${qs({ kind })}`),
   createEntry: (body) => request('POST', '/entries', body),
   updateEntry: (id, body) => request('PATCH', `/entries/${id}`, body),
   deleteEntry: (id) => request('DELETE', `/entries/${id}`),

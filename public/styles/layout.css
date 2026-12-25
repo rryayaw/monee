@@ -140,6 +140,62 @@
   gap: 18px;
 }
 
+/* Log: the button people came for is a little taller */
+.log-form .form-buttons .btn {
+  min-height: 48px;
+}
+
+.what-field {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Things logged before: one line, long names cut short */
+.suggestions {
+  display: flex;
+  gap: 8px;
+}
+
+.suggestions[hidden] {
+  display: none;
+}
+
+.suggestions .chip {
+  min-width: 0;
+  max-width: 42%;
+  min-height: 32px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  background: var(--subtle);
+}
+
+/* The folded-away date, time, note and repeat */
+.more-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+}
+
+.more-set {
+  font: var(--body);
+  min-width: 0;
+}
+
+.more-label {
+  flex: none;
+  font: var(--caption);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .stack {
   display: flex;
   flex-direction: column;
